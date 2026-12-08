@@ -12,10 +12,10 @@
 4. 金鑰僅放 GitHub Secrets：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`FIREBASE_SERVICE_ACCOUNT`、`DATA_REPO_TOKEN`。程式只讀環境變數。
 5. Firebase 僅 Spark，無 Cloud Functions；FCM/Firestore 皆由 Actions 內 firebase-admin 寫入。
 - 影響：模組6改為「Telegram 盤中/盤前/盤後＋Android FCM＋通知紀錄」；config.py 的策略數值須改由私人 repo 載入。
-- 使用者待辦：①設 4 個 Secrets（另一串處理中）②把預設分支改成 `main`（PR #1 已合併）（排程只在預設分支跑）。
+- 使用者待辦：DATA_REPO_TOKEN（另一串處理中）。預設分支已是 main；Telegram、Firebase Secrets 已設。
 
 ## 待辦（依規格書「開發範圍與驗收」）
-1. 【程式完成，驗收中】資料抓取｜待：Secrets 設好＋PR 合併＋預設分支 main 後，`data-daily` 連跑 5 交易日（看執行摘要「連續成功日」）。待補來源：ETF 受益權單位數/費用率/規模/成分股、MSCI 調整、法說會、上櫃借券與外資持股（端點待查）。歷史回補：手動跑 `data-backfill`，每次 ≤1 年。
+1. 【程式完成，驗收中】資料抓取｜待：DATA_REPO_TOKEN 設好後，`data-daily` 連跑 5 交易日（看執行摘要「連續成功日」）。待補來源：ETF 受益權單位數/費用率/規模/成分股、MSCI 調整、法說會、上櫃借券與外資持股（端點待查）。歷史回補：手動跑 `data-backfill`，每次 ≤1 年。
 2. 短線評分與名單（0–100、個股/ETF 各10、產業輪動）｜每日自動產出附指標明細｜**必須**對買進訊號呼叫 `twalert.signals.sp500_filter.apply()`（讀來源 `sp500` 最後一筆漲跌幅），App/Telegram 對 `sp500_ref=True` 的訊號顯示 notes「標普 500 參考」
 3. 長期名單（個股/ETF 各5）｜每季自動更新
 4. 回測（已有：`backtest` workflow＝資產配置＋指數趨勢法，報告寫私人 repo `backtest/latest.md`；待補：個股訊號回測 3/5/10年、進出場點、勝率、最大回撤、對比0050）｜App 可看報表

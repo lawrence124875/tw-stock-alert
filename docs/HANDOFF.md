@@ -28,9 +28,10 @@
 ## 下一串提示詞
 「接續 tw-stock-alert，讀 docs/HANDOFF.md 與規格書，做待辦 2（短線評分與名單：0–100 分、個股/ETF 各 10、產業輪動，讀模組1 存的資料，data_ok=False 不產名單；策略參數放私人 repo `tw-stock-data/params/`，公開 repo 不得含參數），順便補模組1 待補來源中 ETF 受益權單位數；測試交給 Actions 只回報摘要；完成後更新 HANDOFF、寫下一串提示詞、開 draft PR。」
 
-## 標普過濾＋配置/趨勢回測（2026-12-08，分支 claude/project-thread-qud31l）
+## 標普過濾＋配置/趨勢回測（2026-12-08，alert PR #2、data PR #1 已合併）
 - 新來源 `sp500`（Yahoo ^GSPC，非關鍵）；打折級距在私人 `params/sp500_filter.json`（tiers），無檔不打折。
 - 回測設定在私人 `params/backtest.json`；workflow 輸入可覆蓋。價格用 Yahoo 還原收盤（含分割/配息），單日變動 >35% 視為未還原而停止。
+- 報告含「標普過濾檢驗」：前晚標普跌幅分組 → 0050 持有 5/20 日勝率、最大跌幅（評分模組完成前的替代驗證）。
 - 趨勢法：t 日收盤判斷、t+1 收盤成交。成本：手續費 0.1425%＋ETF 稅 0.1%。
 - 私人 repo 預設分支仍是 `claude/quirky-newton-1zbpuf`（無 main），params PR 需合併進它，workflow 才讀得到。
 

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+.dart_tool/
+build/
+service-account*.json
+.env

@@ -39,6 +39,7 @@ def test_allocation_rebalance_counts():
     assert none["rebalances"] == 0 and yearly["rebalances"] == 1  # 2020→2021 一次
     assert allocation.run(px, {"0050": 1.0}, "monthly")["total_return"] == pytest.approx(
         (1.001 ** 399 - 1) * 100 - 0.14, abs=0.1)
+    assert allocation.run(px, {"0050": 1.0}, "yearly")["rebalances"] == 0  # 單一資產無偏離不算
     cash = allocation.run(px, {"0050": .5, "CASH": .5}, "band:5")
     assert 0 < cash["total_return"] < none["total_return"] + 100
 

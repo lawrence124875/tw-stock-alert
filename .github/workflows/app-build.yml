@@ -47,7 +47,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: fbcfg, path: /tmp}
       - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: "17"}
+        with: {distribution: temurin, java-version: "21"}
       - uses: subosito/flutter-action@v2
         with: {channel: stable, cache: true}
       - name: 簽章金鑰（首次自動產生並存入私人 repo）

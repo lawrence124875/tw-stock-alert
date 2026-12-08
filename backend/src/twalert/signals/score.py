@@ -2,7 +2,7 @@
 {"stock": {"features": {"指標": [權重, 下限, 上限], ...}, "filters": {...}},
  "etf":   {...同上...}, "n": {"stock": 10, "etf": 10}, "push_threshold": 數字}
 分數 = Σ 權重 × clip((值−下限)/(上限−下限), 0, 1) ÷ Σ 正權重 × 100；負權重為扣分（例：借券賣出增加）。
-缺值的指標不計（也不進分母）。"""
+缺值的指標不計（也不進分母）；設 "missing": "zero" 則缺值算 0 分。"""
 from __future__ import annotations
 
 import numpy as np
@@ -75,7 +75,7 @@ def score(f: pd.DataFrame, cfg: dict) -> pd.Series:
         has = x.notna()
         num += (w * x).fillna(0)
         if w > 0:
-            den += has * w
+            den += w if cfg.get("missing") == "zero" else has * w
     s = (num / den.replace(0, np.nan) * 100).clip(0, 100)
     return s.round(1)
 

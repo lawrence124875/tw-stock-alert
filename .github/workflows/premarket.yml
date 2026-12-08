@@ -1,0 +1,37 @@
+name: premarket
+# 盤前摘要：每交易日 08:30（台北）= 00:30 UTC
+on:
+  schedule: [{cron: "30 0 * * 1-5"}]
+  workflow_dispatch:
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: lawrence124875/tw-stock-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
+          sparse-checkout: |
+            signals
+            params
+            raw/twse_exright
+            raw/fomc
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: python -m twalert.notify.premarket
+      - name: 存入私人資料 repo
+        if: always()
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A signals 2>/dev/null; git commit -qm "premarket $(TZ=Asia/Taipei date +%F)" && { git pull -q --rebase && git push -q; } || echo "無變更"

@@ -36,7 +36,7 @@ def run_source(s: Source, d: date, hist: list[dict], *, to_fs: bool = True) -> d
     return {"ok": not issues, "rows": len(rows), "issues": issues}
 
 
-def daily(d: date, names: list[str] | None = None) -> int:
+def daily(d: date, names: list[str] | None = None, ping: bool = False) -> int:
     ymd = d.strftime("%Y%m%d")
     hist = store.load_health()
     srcs = [BY_NAME[n] for n in names] if names else SOURCES
@@ -69,6 +69,8 @@ def daily(d: date, names: list[str] | None = None) -> int:
         lines = [f"⚠️ 台股資料異常 {d:%Y-%m-%d}" + ("（今日不發建議）" if not data_ok else "")]
         lines += [f"・{BY_NAME[k].label}：{'；'.join(v['issues'])}" for k, v in bad.items()]
         telegram("\n".join(lines))
+    elif ping:  # 手動測試：成功也發一則
+        telegram(f"✅ 台股資料 {d:%Y-%m-%d} 全部正常（{len(results)} 個來源）")
     return 0 if data_ok else 1
 
 
@@ -114,6 +116,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--date")
     ap.add_argument("--only", help="逗號分隔來源名稱")
+    ap.add_argument("--ping", action="store_true", help="成功也發 Telegram（測試用）")
     ap.add_argument("--backfill", nargs=2, metavar=("START", "END"))
     a = ap.parse_args(argv)
     names = a.only.split(",") if a.only else None
@@ -127,7 +130,7 @@ def main(argv=None) -> int:
             d -= timedelta(days=1)
     else:
         d = date.fromisoformat(a.date) if a.date else today
-    return daily(d, names)
+    return daily(d, names, a.ping)
 
 
 if __name__ == "__main__":

@@ -101,3 +101,9 @@ def test_firestore_prefix(monkeypatch):
     monkeypatch.delenv("FS_RAW", raising=False)
     monkeypatch.setattr(store, "firestore", lambda: object())
     assert store.put_rows("20261207", "x", [{"a": 1}]) == 0
+
+
+def test_daily_ping(fake):
+    srcs, sent, _ = fake
+    assert run.daily(date(2026, 12, 7), ping=True) == 0
+    assert sent and "全部正常" in sent[0]

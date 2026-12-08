@@ -59,3 +59,15 @@ def test_yahoo_parse():
          "indicators": {"quote": [{"close": [50.0, None]}], "adjclose": [{"adjclose": [49.0, None]}]}}]}}
     df = yahoo.parse_chart(j)
     assert len(df) == 1 and df["adj"].iloc[0] == 49.0
+
+
+def test_sp500_effect():
+    from twalert.backtest import sp500_effect as e
+    tw = D[1:30]
+    sp = pd.Series([100.0] * 30, index=D[:30])
+    sp.iloc[10] = 95  # D[10] 大跌 5%，對應台股 D[11]
+    chg = e.tag(tw, sp)
+    assert chg[D[11]] == pytest.approx(-5) and chg[D[10]] == 0
+    etf = pd.Series(range(100, 129), index=tw, dtype=float)
+    res = e.run(etf, chg, [[-1.5, 0.85]], hold=5)
+    assert res[0]["n"] == 23 and res[1]["n"] == 1 and res[1]["win_rate"] == 100.0

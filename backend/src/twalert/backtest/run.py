@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from .. import yahoo
-from . import allocation, trend
+from . import allocation, sp500_effect, trend
 
 MAX_DAY_MOVE = 0.35  # 還原價單日變動超過此值 → 疑似分割未還原，停止
 
@@ -68,7 +68,7 @@ def main(argv=None) -> int:
     ap.add_argument("--mixes", help="以 ; 分隔組合，例：0050:100;00631L:50;0050:50,00631L:50")
     ap.add_argument("--rebalance", help="以 ; 分隔規則，例：none;yearly;band:10")
     ap.add_argument("--ma", help="均線天數，逗號分隔，例：200 或 60,120,200")
-    ap.add_argument("--only", choices=["alloc", "trend"])
+    ap.add_argument("--only", choices=["alloc", "trend", "sp500"])
     ap.add_argument("--selfcheck", action="store_true", help="只檢查資料完整性，不算績效")
     a = ap.parse_args(argv)
 
@@ -105,6 +105,19 @@ def main(argv=None) -> int:
     if tr.get("ma") and a.only != "alloc":
         out["trend"], m = trend_report(px["TAIEX"], px["0050"], tr, start)
         md += m + ["", "註：第 t 日收盤判斷、t+1 日收盤成交；進出場明細見同名 .json。"]
+    sp_tiers = root / "params" / "sp500_filter.json"
+    if sp_tiers.is_file() and a.only in (None, "sp500"):
+        tiers = json.loads(sp_tiers.read_text("utf-8"))["tiers"]
+        sp = yahoo.daily("SP500", start - timedelta(days=10))["close"]
+        chg = sp500_effect.tag(win.index, sp)
+        md += ["", "## 標普過濾檢驗（前晚標普跌幅 → 當日收盤買 0050）", "",
+               "| 分組 | 持有 | 次數 | 勝率 | 平均報酬 | 平均期間最大跌幅 | 最差跌幅 |", "|---|---|---|---|---|---|---|"]
+        out["sp500"] = {}
+        for h in (5, 20):
+            res = sp500_effect.run(win["0050"], chg, tiers, h)
+            out["sp500"][h] = res
+            md += [f"| {r['group']} | {h} 日 | {r['n']} | {r.get('win_rate', '-')}% | {r.get('avg_return', '-')}% | "
+                   f"{r.get('avg_max_dd', '-')}% | {r.get('worst_dd', '-')}% |" for r in res]
     dest = root / "backtest"
     dest.mkdir(exist_ok=True)
     (dest / f"{end}-report.md").write_text("\n".join(md) + "\n", "utf-8")

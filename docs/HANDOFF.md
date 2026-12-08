@@ -1,9 +1,9 @@
 # HANDOFF（只留未完成項；完成即刪）
 
 > 2026-12-08：LC Lab 已建總部私人 repo `lawrence124875/lc-lab-hub`（OWNER-CONTEXT.md 共用規則、PROJECTS.md 專案索引）。開工前先讀總部，再讀本檔。
-分支：`claude/quirky-newton-1zbpuf`　規格書：https://claude.ai/artifact/QruxaMJ8gs4f6Ne5KY6nTH（用 Claude_Docs read 讀，ref project id=QruxaMJ8gs4f6Ne5KY6nTH）
+分支：`claude/project-thread-848ddd`（PR #1 → main，draft）　規格書：https://claude.ai/artifact/QruxaMJ8gs4f6Ne5KY6nTH（用 Claude_Docs read 讀，ref project id=QruxaMJ8gs4f6Ne5KY6nTH）
 規則：全免費、機械工作交 GitHub Actions 只讀摘要、回覆簡短繁中、每模組換新串、App 不下單。
-已有：骨架、`cost.py`（稅費）、CI。repo 無 main，需使用者先建 main 才能開 PR。
+已有：骨架、`cost.py`（稅費）、CI、模組1 資料抓取（`backend/src/twalert/data/`）。repo 已 Public、已有 main。
 
 ## 架構變更（使用者補充，優先於規格書）
 1. 通知一律走 Telegram 機器人（iPhone 免費 Apple ID 側載，無 iOS 推播）；App 有「通知紀錄」頁（讀 Firestore `notifications`）。Android 另保留 FCM。
@@ -12,10 +12,10 @@
 4. 金鑰僅放 GitHub Secrets：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`FIREBASE_SERVICE_ACCOUNT`、`DATA_REPO_TOKEN`。程式只讀環境變數。
 5. Firebase 僅 Spark，無 Cloud Functions；FCM/Firestore 皆由 Actions 內 firebase-admin 寫入。
 - 影響：模組6改為「Telegram 盤中/盤前/盤後＋Android FCM＋通知紀錄」；config.py 的策略數值須改由私人 repo 載入。
-- 使用者待辦：①將 `tw-stock-alert` 改為 Public（需你確認；公開前確認無機密）②建 `main` ③建 Telegram bot 與 Firebase 專案並設 Secrets ④建 DATA_REPO_TOKEN。
+- 使用者待辦：①設 4 個 Secrets（另一串處理中）②合併 PR #1 後把預設分支改成 `main`（排程只在預設分支跑）。
 
 ## 待辦（依規格書「開發範圍與驗收」）
-1. 資料抓取＋異常防護｜驗收：各來源連續 5 交易日成功、異常會提醒
+1. 【程式完成，驗收中】資料抓取｜待：Secrets 設好＋PR 合併＋預設分支 main 後，`data-daily` 連跑 5 交易日（看執行摘要「連續成功日」）。待補來源：ETF 受益權單位數/費用率/規模/成分股、MSCI 調整、法說會、上櫃借券與外資持股（端點待查）。歷史回補：手動跑 `data-backfill`，每次 ≤1 年。
 2. 短線評分與名單（0–100、個股/ETF 各10、產業輪動）｜每日自動產出附指標明細
 3. 長期名單（個股/ETF 各5）｜每季自動更新
 4. 回測（3/5/10年、進出場點、勝率、最大回撤、對比0050）｜App 可看報表
@@ -26,4 +26,9 @@
 （Flutter App 隨 4/6/7 逐步補；cron 用 UTC：16:30 TW=08:30 UTC）
 
 ## 下一串提示詞
-「接續 tw-stock-alert，讀 docs/HANDOFF.md 與規格書，做待辦 1（資料抓取＋異常防護，後端 Python＋Actions＋Firestore），測試交給 Actions 只回報摘要；完成後刪該項、更新 HANDOFF 並寫下一串提示詞。」
+「接續 tw-stock-alert，讀 docs/HANDOFF.md 與規格書，做待辦 2（短線評分與名單：0–100 分、個股/ETF 各 10、產業輪動，讀模組1 存的資料，data_ok=False 不產名單；策略參數放私人 repo `tw-stock-data/params/`，公開 repo 不得含參數），順便補模組1 待補來源中 ETF 受益權單位數；測試交給 Actions 只回報摘要；完成後更新 HANDOFF、寫下一串提示詞、開 draft PR。」
+
+## 模組1 備忘
+- 14 來源實測成功（2026-12-07，CI `live-smoke`）。異常 → `data_ok=False`（模組2+ 必須讀 Firestore `meta/latest.data_ok`，False 不發建議）＋Telegram。
+- 存放：私人 repo `raw/<來源>/<年>/<日期>.csv.gz`、`raw/_health/history.jsonl`；Firestore `daily/<日期>/<來源>/<分塊>`、`health/<日期>`、`meta/latest`。
+- 踩坑：台銀匯率網站有機器人驗證 → 改期交所 `dailyFXRateDown`；上櫃月營收端點是 `mopsfin_t187ap05_O`；本機雲端環境連不到證交所，實測一律靠 Actions；`gh api .../actions/jobs/<id>/logs` 可讀日誌。

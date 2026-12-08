@@ -16,10 +16,28 @@ TZ = ZoneInfo("Asia/Taipei")
 SECRETS = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "FIREBASE_SERVICE_ACCOUNT", "DATA_REPO_TOKEN")
 
 
+def fetch_lagged(s: Source, d: date, tries: int = 5) -> list[dict] | None:
+    """晚間公布的來源：由 d 往前找最近已公布的交易日，並標記資料日期。"""
+    last_err = None
+    for _ in range(tries):
+        try:
+            rows = s.fetch(d)
+        except Exception as e:  # 「查詢日期大於可查詢最大日期」等
+            rows, last_err = None, e
+        if rows:
+            return [{**r, "資料日期": f"{d:%Y%m%d}"} for r in rows]
+        d -= timedelta(days=1)
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+    if last_err:
+        raise last_err
+    return None
+
+
 def run_source(s: Source, d: date, hist: list[dict], *, to_fs: bool = True) -> dict:
     ymd = d.strftime("%Y%m%d")
     try:
-        rows = s.fetch(d)
+        rows = fetch_lagged(s, d) if s.lag else s.fetch(d)
     except Exception as e:  # 抓取失敗
         traceback.print_exc()
         return {"ok": False, "rows": 0, "issues": [f"抓取失敗：{str(e)[:200]}"]}

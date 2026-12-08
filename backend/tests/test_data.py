@@ -107,3 +107,16 @@ def test_daily_ping(fake):
     srcs, sent, _ = fake
     assert run.daily(date(2026, 12, 7), ping=True) == 0
     assert sent and "全部正常" in sent[0]
+
+
+def test_fetch_lagged():
+    calls = []
+    def f(d):
+        calls.append(d)
+        if d == date(2026, 12, 8):
+            raise ValueError("stat=查詢日期大於可查詢最大日期")
+        return [{"a": 1}]
+    s = sources.Source("x", "x", f, sources.Rule(1), lag=True)
+    assert run.fetch_lagged(s, date(2026, 12, 8)) == [{"a": 1, "資料日期": "20261207"}]
+    calls.clear()
+    assert run.fetch_lagged(s, date(2026, 12, 7)) == [{"a": 1, "資料日期": "20261207"}]

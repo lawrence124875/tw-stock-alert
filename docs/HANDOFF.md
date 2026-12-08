@@ -1,4 +1,6 @@
 # HANDOFF（只留未完成項；完成即刪）
+
+> 2026-12-08：LC Lab 已建總部私人 repo `lawrence124875/lc-lab-hub`（OWNER-CONTEXT.md 共用規則、PROJECTS.md 專案索引）。開工前先讀總部，再讀本檔。
 分支：`claude/quirky-newton-1zbpuf`　規格書：https://claude.ai/artifact/QruxaMJ8gs4f6Ne5KY6nTH（用 Claude_Docs read 讀，ref project id=QruxaMJ8gs4f6Ne5KY6nTH）
 規則：全免費、機械工作交 GitHub Actions 只讀摘要、回覆簡短繁中、每模組換新串、App 不下單。
 已有：骨架、`cost.py`（稅費）、CI。repo 無 main，需使用者先建 main 才能開 PR。

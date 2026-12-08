@@ -8,6 +8,12 @@ import os
 from pathlib import Path
 
 CHUNK = 400  # Firestore 單文件 1MB 上限，分塊寫入
+# Firebase 專案與其他 App 共用：所有 collection 加前綴，避免撞名
+PREFIX = os.getenv("FS_PREFIX", "twsa_")
+
+
+def col(name: str) -> str:
+    return PREFIX + name
 
 
 # ---------- 私人資料 repo（DATA_DIR = tw-stock-data checkout） ----------
@@ -93,13 +99,14 @@ def firestore():
 
 
 def put_rows(ymd: str, source: str, rows: list[dict]) -> int:
+    """原始資料預設不進 Firestore（省共用免費額度，原始檔在私人 repo）；FS_RAW=1 才寫。"""
     db = firestore()
-    if db is None:
+    if db is None or os.getenv("FS_RAW") != "1":
         return 0
-    col = db.collection("daily").document(ymd).collection(source)
+    c = db.collection(col("daily")).document(ymd).collection(source)
     n = 0
     for i in range(0, len(rows), CHUNK):
-        col.document(f"{i // CHUNK:03d}").set({"rows": rows[i:i + CHUNK]})
+        c.document(f"{i // CHUNK:03d}").set({"rows": rows[i:i + CHUNK]})
         n += 1
     return n
 
@@ -108,7 +115,7 @@ def put_health(rec: dict) -> bool:
     db = firestore()
     if db is None:
         return False
-    db.collection("health").document(rec["date"]).set(rec)
-    db.collection("meta").document("latest").set(
+    db.collection(col("health")).document(rec["date"]).set(rec)
+    db.collection(col("meta")).document("latest").set(
         {"date": rec["date"], "data_ok": rec["data_ok"], "run_at": rec["run_at"]})
     return True

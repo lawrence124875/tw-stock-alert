@@ -12,7 +12,7 @@
 4. 金鑰僅放 GitHub Secrets：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`FIREBASE_SERVICE_ACCOUNT`、`DATA_REPO_TOKEN`。程式只讀環境變數。
 5. Firebase 僅 Spark，無 Cloud Functions；FCM/Firestore 皆由 Actions 內 firebase-admin 寫入。
 - 影響：模組6改為「Telegram 盤中/盤前/盤後＋Android FCM＋通知紀錄」；config.py 的策略數值須改由私人 repo 載入。
-- 使用者待辦：①設 4 個 Secrets（另一串處理中）②合併 PR #1 後把預設分支改成 `main`（排程只在預設分支跑）。
+- 使用者待辦：①設 4 個 Secrets（另一串處理中）②把預設分支改成 `main`（PR #1 已合併）（排程只在預設分支跑）。
 
 ## 待辦（依規格書「開發範圍與驗收」）
 1. 【程式完成，驗收中】資料抓取｜待：Secrets 設好＋PR 合併＋預設分支 main 後，`data-daily` 連跑 5 交易日（看執行摘要「連續成功日」）。待補來源：ETF 受益權單位數/費用率/規模/成分股、MSCI 調整、法說會、上櫃借券與外資持股（端點待查）。歷史回補：手動跑 `data-backfill`，每次 ≤1 年。
@@ -35,6 +35,6 @@
 - 私人 repo 預設分支仍是 `claude/quirky-newton-1zbpuf`（無 main），params PR 需合併進它，workflow 才讀得到。
 
 ## 模組1 備忘
-- 14 來源實測成功（2026-12-07，CI `live-smoke`）。異常 → `data_ok=False`（模組2+ 必須讀 Firestore `meta/latest.data_ok`，False 不發建議）＋Telegram。
-- 存放：私人 repo `raw/<來源>/<年>/<日期>.csv.gz`、`raw/_health/history.jsonl`；Firestore `daily/<日期>/<來源>/<分塊>`、`health/<日期>`、`meta/latest`。
+- 14 來源實測成功（2026-12-07，CI `live-smoke`）。異常 → `data_ok=False`（模組2+ 必須讀 Firestore `twsa_meta/latest.data_ok`，False 不發建議）＋Telegram。
+- 存放：私人 repo `raw/<來源>/<年>/<日期>.csv.gz`、`raw/_health/history.jsonl`；Firestore（與 english-learning-app 等共用專案）一律加前綴 `twsa_`：`twsa_health/<日期>`、`twsa_meta/latest`；原始資料預設不進 Firestore（`FS_RAW=1` 才寫），省共用免費額度。後續模組新增 collection 也要用 `store.col()`。
 - 踩坑：台銀匯率網站有機器人驗證 → 改期交所 `dailyFXRateDown`；上櫃月營收端點是 `mopsfin_t187ap05_O`；本機雲端環境連不到證交所，實測一律靠 Actions；`gh api .../actions/jobs/<id>/logs` 可讀日誌。

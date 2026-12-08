@@ -30,9 +30,9 @@ def test_taifex_and_bot_csv():
     t = "日期,商品名稱,身份別,多空未平倉口數淨額\n2026/12/07,臺股期貨,外資,-12345\n"
     assert sources.parse_taifex_csv(t)[0]["身份別"] == "外資"
     assert sources.parse_taifex_csv("<html>error</html>") is None
-    head = ",".join(["幣別"] + ["h"] * 20)
-    row = ",".join(["USD", "本行買入", "31.5", "31.9"] + ["0"] * 9 + ["32.0"] + ["0"] * 6)
-    assert sources.parse_bot_csv(head + "\n" + row) == [{"幣別": "USD", "即期買入": "31.9", "即期賣出": "32.0"}]
+    fx = "日期,美元／新台幣,人民幣／新台幣\n2026/12/04,31.1,4.3\n2026/12/07,31.2,4.4\n"
+    assert sources.parse_taifex_fx(fx, date(2026, 12, 7)) == [{"日期": "2026/12/07", "美元／新台幣": "31.2", "人民幣／新台幣": "4.4"}]
+    assert sources.parse_taifex_fx(fx, date(2026, 12, 8)) is None
 
 
 def test_fomc_parse():
@@ -83,7 +83,7 @@ def test_daily_anomaly_alerts(fake):
     run.BY_NAME["twse_insti"].fetch = lambda d: [{"證券代號": "1"}]
     def boom(d):
         raise RuntimeError("HTTP 403")
-    run.BY_NAME["fx_bot"].fetch = boom
+    run.BY_NAME["fx"].fetch = boom
     assert run.daily(date(2026, 12, 7)) == 1
     assert "今日不發建議" in sent[0] and "HTTP 403" in sent[0]
     assert store.load_health()[-1]["data_ok"] is False

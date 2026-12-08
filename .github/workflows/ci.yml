@@ -19,11 +19,3 @@ jobs:
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e backend
       - run: python -m twalert.data.run --date prev
-      - name: debug-tmp
-        if: always()
-        run: |
-          curl -s -m 20 -A "Mozilla/5.0" "https://rate.bot.com.tw/xrt/flcsv/0/2026-12-07" | head -c 600; echo; echo ----
-          curl -s -m 20 -A "Mozilla/5.0" -o /dev/null -w "%{http_code} %{redirect_url}\n" "https://rate.bot.com.tw/xrt/flcsv/0/day"
-          curl -s -m 20 -A "Mozilla/5.0" "https://rate.bot.com.tw/xrt/flcsv/0/day" | head -c 400; echo; echo ----
-          curl -s -m 20 -A "Mozilla/5.0" -w "\n%{http_code}\n" "https://www.tpex.org.tw/openapi/v1/mopsfe_t187ap05_O" | head -c 300; echo; echo ----
-          curl -s -m 20 -A "Mozilla/5.0" "https://www.tpex.org.tw/openapi/swagger.json" | grep -o '"/[a-zA-Z0-9_]*t187ap05[^"]*"' | head

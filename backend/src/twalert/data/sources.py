@@ -104,16 +104,22 @@ def taifex_fut_insti(d):  # 台指期三大法人（含外資未平倉）
     return parse_taifex_csv(r.text)
 
 
-def parse_bot_csv(text: str) -> list[dict] | None:
-    out = []
-    for r in list(csv.reader(io.StringIO(text.strip())))[1:]:
-        if len(r) > 13 and r[0].strip():
-            out.append({"幣別": r[0].strip(), "即期買入": r[3].strip(), "即期賣出": r[13].strip()})
+def parse_taifex_fx(text: str, d: date) -> list[dict] | None:
+    """期交所每日匯率 CSV：取指定日期那一列（尚未公布回 None）。"""
+    rows = list(csv.reader(io.StringIO(text.strip())))
+    if len(rows) < 2 or "日期" not in rows[0][0]:
+        return None
+    head = [h.strip() for h in rows[0]]
+    want = d.strftime("%Y/%m/%d")
+    out = [dict(zip(head, [c.strip() for c in r])) for r in rows[1:] if r and r[0].strip() == want]
     return out or None
 
 
-def fx_bot(d):  # 臺灣銀行牌告匯率（USD 為主）
-    return parse_bot_csv(get(f"https://rate.bot.com.tw/xrt/flcsv/0/{d:%Y-%m-%d}", encoding="utf-8-sig").text)
+def fx_taifex(d):  # 期交所每日匯率（台銀網站有機器人驗證，改用期交所）
+    s = d.strftime("%Y/%m/%d")
+    r = get("https://www.taifex.com.tw/cht/3/dailyFXRateDown",
+            data={"queryStartDate": s, "queryEndDate": s}, encoding="big5")
+    return parse_taifex_fx(r.text, d)
 
 
 # ---------- 月／季／事件（OpenAPI 取最新一期） ----------
@@ -126,7 +132,7 @@ def twse_revenue(d):  # 上市月營收
 
 
 def tpex_revenue(d):  # 上櫃月營收
-    return _openapi(OA_TPEX + "mopsfe_t187ap05_O", d)
+    return _openapi(OA_TPEX + "mopsfin_t187ap05_O", d)
 
 
 def twse_eps(d):  # 上市每季 EPS／損益
@@ -171,7 +177,7 @@ SOURCES: list[Source] = [
     Source("twse_price", "收盤行情(上市)", twse_price, Rule(800, ("證券代號",)), history=True),
     Source("tpex_price", "收盤行情(上櫃)", tpex_price, Rule(500), history=True),
     Source("taifex_fut_insti", "台指期法人", taifex_fut_insti, Rule(3, ("身份別",)), history=True),
-    Source("fx_bot", "台銀匯率", fx_bot, Rule(5, ("幣別",)), history=True),
+    Source("fx", "匯率(期交所)", fx_taifex, Rule(1, max_row_change=0), history=True),
     Source("twse_foreign_hold", "外資持股(上市)", twse_foreign_hold,
            Rule(800, ("證券代號",), {"全體外資及陸資持股比率": (0, 100)})),
     Source("twse_sbl", "借券賣出(上市)", twse_sbl, Rule(500), critical=False),

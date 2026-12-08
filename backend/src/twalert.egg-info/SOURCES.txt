@@ -2,11 +2,17 @@ pyproject.toml
 src/twalert/__init__.py
 src/twalert/config.py
 src/twalert/cost.py
+src/twalert/yahoo.py
 src/twalert.egg-info/PKG-INFO
 src/twalert.egg-info/SOURCES.txt
 src/twalert.egg-info/dependency_links.txt
 src/twalert.egg-info/requires.txt
 src/twalert.egg-info/top_level.txt
+src/twalert/backtest/__init__.py
+src/twalert/backtest/allocation.py
+src/twalert/backtest/metrics.py
+src/twalert/backtest/run.py
+src/twalert/backtest/trend.py
 src/twalert/data/__init__.py
 src/twalert/data/guard.py
 src/twalert/data/http.py
@@ -14,5 +20,8 @@ src/twalert/data/notify.py
 src/twalert/data/run.py
 src/twalert/data/sources.py
 src/twalert/data/store.py
+src/twalert/signals/__init__.py
+src/twalert/signals/sp500_filter.py
+tests/test_backtest.py
 tests/test_cost.py
 tests/test_data.py

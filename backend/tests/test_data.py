@@ -61,7 +61,7 @@ def fake(monkeypatch, tmp_path):
     sent = []
     monkeypatch.setattr(run, "telegram", lambda t: sent.append(t))
     good = [{"證券代號": str(i), "公司代號": str(i), "身份別": "外資", "幣別": "USD",
-             "全體外資及陸資持股比率": "10"} for i in range(1000)]
+             "全體外資及陸資持股比率": "10", "日期": "2026-12-04", "漲跌幅": "0.5"} for i in range(1000)]
     srcs = [sources.Source(s.name, s.label, lambda d, g=good: g, s.rule, s.critical, s.history)
             for s in sources.SOURCES]
     monkeypatch.setattr(run, "SOURCES", srcs)

@@ -1,0 +1,44 @@
+name: backtest
+# 手動執行：資產配置回測＋指數趨勢法回測。設定讀私人 repo params/backtest.json，下方輸入可覆蓋（空白=用設定檔）。
+# 結果只寫入私人 repo backtest/，本公開 repo 日誌不輸出績效。
+on:
+  workflow_dispatch:
+    inputs:
+      years: {description: "回測年數", required: false}
+      mixes: {description: "配置組合，; 分隔，例 0050:100;00631L:50;0050:50,00631L:50（不足 100% 補現金）", required: false}
+      rebalance: {description: "再平衡規則，; 分隔：none/monthly/quarterly/yearly/band:10，可用 + 組合", required: false}
+      ma: {description: "均線天數，逗號分隔，例 200 或 60,120,200", required: false}
+      only: {description: "只跑 alloc 或 trend（空白=都跑）", required: false}
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: env.DATA_REPO_TOKEN != ''
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - name: 回測
+        env: {IN_Y: "${{ inputs.years }}", IN_M: "${{ inputs.mixes }}", IN_R: "${{ inputs.rebalance }}", IN_MA: "${{ inputs.ma }}", IN_O: "${{ inputs.only }}"}
+        run: |
+          args=()
+          [ -n "$IN_Y" ] && args+=(--years "$IN_Y")
+          [ -n "$IN_M" ] && args+=(--mixes "$IN_M")
+          [ -n "$IN_R" ] && args+=(--rebalance "$IN_R")
+          [ -n "$IN_MA" ] && args+=(--ma "$IN_MA")
+          [ -n "$IN_O" ] && args+=(--only "$IN_O")
+          python -m twalert.backtest.run "${args[@]}"
+      - name: 存入私人資料 repo
+        if: env.DATA_REPO_TOKEN != ''
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A backtest && git commit -qm "backtest $(TZ=Asia/Taipei date +%F)" && git push -q || echo "無變更"
+          echo "回測完成，報告在私人 repo tw-stock-data/backtest/latest.md" >> "$GITHUB_STEP_SUMMARY"

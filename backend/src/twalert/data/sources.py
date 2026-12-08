@@ -171,6 +171,17 @@ def fomc(d):  # FOMC 會議日（取決議日）
     return parse_fomc(get("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm").text)
 
 
+def sp500(d):  # 標普 500 前一晚收盤（美股日期 < 台灣日期 d），供大盤風險過濾
+    from ..yahoo import daily
+    df = daily("SP500", date.fromordinal(d.toordinal() - 20), d)
+    df = df[df.index < d]
+    if len(df) < 2:
+        return None
+    chg = df["close"].pct_change() * 100
+    return [{"日期": i.isoformat(), "收盤": round(c, 2), "漲跌幅": round(x, 3)}
+            for i, c, x in zip(df.index[-5:], df["close"][-5:], chg[-5:])]
+
+
 SOURCES: list[Source] = [
     Source("twse_insti", "三大法人(上市)", twse_insti, Rule(800, ("證券代號",)), history=True),
     Source("tpex_insti", "三大法人(上櫃)", tpex_insti, Rule(500), history=True),
@@ -186,6 +197,7 @@ SOURCES: list[Source] = [
     Source("twse_eps", "EPS(上市)", twse_eps, Rule(800, ("公司代號",), max_row_change=0.3), critical=False),
     Source("twse_dividend", "股利(上市)", twse_dividend, Rule(1, max_row_change=0), critical=False),
     Source("twse_exright", "除權息預告", twse_exright, Rule(0, max_row_change=0), critical=False),
+    Source("sp500", "標普 500", sp500, Rule(2, ("日期",), {"漲跌幅": (-25, 25)}, max_row_change=0), critical=False),
     Source("fomc", "FOMC 日程", fomc, Rule(4, max_row_change=0), critical=False),
 ]
 # 待查來源（下一串補）：ETF 受益權單位數、ETF 費用率/規模、ETF 成分股與 MSCI 調整、法說會、上櫃借券/外資持股。

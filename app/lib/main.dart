@@ -1,0 +1,66 @@
+import 'dart:io' show Platform;
+
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'data.dart';
+import 'pages/backtest_page.dart';
+import 'pages/intraday_page.dart';
+import 'pages/lists_page.dart';
+import 'pages/notify_page.dart';
+import 'pages/paper_page.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await initFirebase(Platform.isIOS);
+    // Android 用 FCM 推播；iPhone（免費 Apple ID 側載）無推播，改看 Telegram
+    if (firebaseReady && Platform.isAndroid) {
+      await FirebaseMessaging.instance.requestPermission();
+      await FirebaseMessaging.instance.subscribeToTopic('twsa');
+    }
+  } catch (e) {
+    debugPrint('Firebase 初始化失敗：$e');
+  }
+  runApp(const App());
+}
+
+class App extends StatelessWidget {
+  const App({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: '台股外資追蹤',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo), useMaterial3: true),
+        home: const Home(),
+      );
+}
+
+class Home extends StatefulWidget {
+  const Home({super.key});
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  int i = 0;
+  static const pages = [ListsPage(), IntradayPage(), PaperPage(), BacktestPage(), NotifyPage()];
+  static const titles = ['觀察名單', '盤中監控', '模擬交易', '回測報表', '通知紀錄'];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(titles[i])),
+        body: SafeArea(child: pages[i]),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: i,
+          onDestinationSelected: (v) => setState(() => i = v),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.list_alt), label: '名單'),
+            NavigationDestination(icon: Icon(Icons.show_chart), label: '盤中'),
+            NavigationDestination(icon: Icon(Icons.account_balance_wallet), label: '模擬'),
+            NavigationDestination(icon: Icon(Icons.analytics), label: '回測'),
+            NavigationDestination(icon: Icon(Icons.notifications), label: '通知'),
+          ],
+        ),
+      );
+}

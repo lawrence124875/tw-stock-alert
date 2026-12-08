@@ -9,3 +9,13 @@ jobs:
         with: {python-version: "3.11"}
       - run: pip install -e "backend[dev]"
       - run: pytest backend -q
+  live-smoke:
+    # 實際連線各來源（前一平日），不寫入、不提醒；來源失敗不擋 CI，看執行摘要
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: python -m twalert.data.run --date prev

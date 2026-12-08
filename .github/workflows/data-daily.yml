@@ -1,0 +1,40 @@
+name: data-daily
+# 每交易日 16:30（台北）= 08:30 UTC，抓盤後資料＋異常防護
+on:
+  schedule: [{cron: "30 8 * * 1-5"}]
+  workflow_dispatch:
+    inputs:
+      date: {description: "日期 YYYY-MM-DD（空白=今天）", required: false}
+      only: {description: "只跑這些來源（逗號分隔）", required: false}
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: env.DATA_REPO_TOKEN != ''
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - name: 抓取＋檢查
+        env: {IN_DATE: "${{ inputs.date }}", IN_ONLY: "${{ inputs.only }}"}
+        run: |
+          args=()
+          [ -n "$IN_DATE" ] && args+=(--date "$IN_DATE")
+          [ -n "$IN_ONLY" ] && args+=(--only "$IN_ONLY")
+          python -m twalert.data.run "${args[@]}"
+      - name: 存入私人資料 repo
+        if: always() && env.DATA_REPO_TOKEN != ''
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A raw && git commit -qm "data $(TZ=Asia/Taipei date +%F)" && git push -q || echo "無變更"

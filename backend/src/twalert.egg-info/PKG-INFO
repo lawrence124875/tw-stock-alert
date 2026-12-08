@@ -1,0 +1,9 @@
+Metadata-Version: 2.4
+Name: twalert
+Version: 0.1.0
+Requires-Python: >=3.11
+Requires-Dist: requests
+Requires-Dist: pandas
+Requires-Dist: firebase-admin
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"

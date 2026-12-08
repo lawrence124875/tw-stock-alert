@@ -94,3 +94,10 @@ def test_daily_holiday(fake):
     run.BY_NAME["twse_price"].fetch = lambda d: None
     assert run.daily(date(2026, 12, 12)) == 0
     assert not sent and store.load_health()[-1]["holiday"] is True
+
+
+def test_firestore_prefix(monkeypatch):
+    assert store.col("health") == "twsa_health"
+    monkeypatch.delenv("FS_RAW", raising=False)
+    monkeypatch.setattr(store, "firestore", lambda: object())
+    assert store.put_rows("20261207", "x", [{"a": 1}]) == 0

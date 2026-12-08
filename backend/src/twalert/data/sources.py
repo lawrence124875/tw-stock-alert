@@ -22,6 +22,7 @@ class Source:
     rule: Rule
     critical: bool = True      # 關鍵來源異常 → 當日 data_ok=False，不發建議
     history: bool = False      # 可回補歷史
+    lag: bool = False          # 晚間才公布：當日未出則取最近一個已公布交易日
 
 
 def roc(d: date) -> str:
@@ -190,8 +191,8 @@ SOURCES: list[Source] = [
     Source("taifex_fut_insti", "台指期法人", taifex_fut_insti, Rule(3, ("身份別",)), history=True),
     Source("fx", "匯率(期交所)", fx_taifex, Rule(1, max_row_change=0), history=True),
     Source("twse_foreign_hold", "外資持股(上市)", twse_foreign_hold,
-           Rule(800, ("證券代號",), {"全體外資及陸資持股比率": (0, 100)})),
-    Source("twse_sbl", "借券賣出(上市)", twse_sbl, Rule(500), critical=False),
+           Rule(800, ("證券代號",), {"全體外資及陸資持股比率": (0, 100)}), critical=False, lag=True),
+    Source("twse_sbl", "借券賣出(上市)", twse_sbl, Rule(500), critical=False, lag=True),
     Source("twse_revenue", "月營收(上市)", twse_revenue, Rule(800, ("公司代號",), max_row_change=0.3), critical=False),
     Source("tpex_revenue", "月營收(上櫃)", tpex_revenue, Rule(500, max_row_change=0.3), critical=False),
     Source("twse_eps", "EPS(上市)", twse_eps, Rule(800, ("公司代號",), max_row_change=0.3), critical=False),

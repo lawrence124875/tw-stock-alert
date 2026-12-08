@@ -19,6 +19,6 @@ jobs:
           mkdir -p params/history/$(date +%F)
           for f in params/suggested/*.json; do b=$(basename $f); cp params/$b params/history/$(date +%F)/$b 2>/dev/null || true; mv $f params/$b; done
           git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
-          git add -A params && git commit -qm "採用建議參數 $(date +%F)" && git push -q
+          git add -A params && git commit -qm "採用建議參數 $(date +%F)" && git pull -q --rebase && git push -q
           curl -s -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=✅ 已採用新策略參數（舊參數備份在 params/history）" || true

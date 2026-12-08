@@ -61,7 +61,7 @@ def run(px: pd.DataFrame, weights: dict[str, float], rule: str = "none",
             due, last_key = k != last_key, k
         if band is not None and not due:
             due = any(abs(hold[a] / total - weights.get(a, 0)) > band for a in hold)
-        if due:
+        if due and any(abs(hold[a] - total * weights.get(a, 0)) > total * 1e-6 for a in hold):
             c = trade(hold, total)
             total -= c
             costs += c

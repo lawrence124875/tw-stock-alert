@@ -1,0 +1,27 @@
+name: weekly-health
+# 每週一 09:00（台北）= 01:00 UTC：統計過去 7 天各 workflow 失敗次數，Telegram 發摘要（不需 Claude 也能持續運作）
+on:
+  schedule: [{cron: "0 1 * * 1"}]
+  workflow_dispatch:
+permissions: {actions: read}
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: 統計並通知
+        run: |
+          since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api "repos/${{ github.repository }}/actions/runs?per_page=100&created=>$since" \
+            --jq '.workflow_runs[] | select(.status=="completed") | [.name, .conclusion] | @tsv' > runs.tsv || true
+          total=$(wc -l < runs.tsv)
+          fails=$(awk -F'\t' '$2!="success" && $2!="skipped" && $2!="cancelled"{c[$1]++} END{for(k in c) printf "・%s：失敗 %d 次\n", k, c[k]}' runs.tsv)
+          if [ -z "$fails" ]; then msg="✅ 台股 App 週健檢：過去 7 天 ${total} 次執行全部成功"
+          else msg=$(printf "⚠️ 台股 App 週健檢（過去 7 天 %s 次執行）\n%s\n請到 GitHub → Actions 查看" "$total" "$fails"); fi
+          echo "$msg" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -n "$TELEGRAM_BOT_TOKEN" ] && curl -s -o /dev/null -w "telegram %{http_code}\n" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=${msg}" || true

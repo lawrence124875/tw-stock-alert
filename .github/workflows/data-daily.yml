@@ -6,6 +6,7 @@ on:
     inputs:
       date: {description: "日期 YYYY-MM-DD（空白=今天）", required: false}
       only: {description: "只跑這些來源（逗號分隔）", required: false}
+      ping: {description: "成功也發 Telegram（測試用）", type: boolean, default: false}
 concurrency: {group: data-repo, cancel-in-progress: false}
 jobs:
   fetch:
@@ -26,11 +27,12 @@ jobs:
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e backend
       - name: 抓取＋檢查
-        env: {IN_DATE: "${{ inputs.date }}", IN_ONLY: "${{ inputs.only }}"}
+        env: {IN_DATE: "${{ inputs.date }}", IN_ONLY: "${{ inputs.only }}", IN_PING: "${{ inputs.ping }}"}
         run: |
           args=()
           [ -n "$IN_DATE" ] && args+=(--date "$IN_DATE")
           [ -n "$IN_ONLY" ] && args+=(--only "$IN_ONLY")
+          [ "$IN_PING" = "true" ] && args+=(--ping)
           python -m twalert.data.run "${args[@]}"
       - name: 存入私人資料 repo
         if: always() && env.DATA_REPO_TOKEN != ''

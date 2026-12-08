@@ -1,0 +1,33 @@
+name: strategy-weekly
+# 每週六 10:00（台北）：訊號回測（模組4）＋策略健康度與參數建議（模組8）
+on:
+  schedule: [{cron: "0 2 * * 6"}]
+  workflow_dispatch:
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: lawrence124875/tw-stock-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
+
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: python -m twalert.backtest.signals_bt && python -m twalert.strategy.maintain
+      - name: 存入私人資料 repo
+        if: always()
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A backtest params/suggested 2>/dev/null; git commit -qm "strategy $(TZ=Asia/Taipei date +%F)" && { git pull -q --rebase && git push -q; } || echo "無變更"

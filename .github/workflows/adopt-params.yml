@@ -1,0 +1,24 @@
+name: adopt-params
+# 使用者決定採用策略建議參數時手動執行：params/suggested/* → params/
+on: workflow_dispatch
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  adopt:
+    runs-on: ubuntu-latest
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: lawrence124875/tw-stock-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          sparse-checkout: params
+      - run: |
+          ls params/suggested/*.json >/dev/null 2>&1 || { msg="目前沒有待採用的建議參數"; echo "$msg"; exit 0; }
+          mkdir -p params/history/$(date +%F)
+          for f in params/suggested/*.json; do b=$(basename $f); cp params/$b params/history/$(date +%F)/$b 2>/dev/null || true; mv $f params/$b; done
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A params && git commit -qm "採用建議參數 $(date +%F)" && git push -q
+          curl -s -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=✅ 已採用新策略參數（舊參數備份在 params/history）" || true

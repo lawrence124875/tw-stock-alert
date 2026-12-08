@@ -1,0 +1,105 @@
+name: app-build
+# 建置 Android APK 與 iOS 未簽章 IPA，發布到 Release「app-latest」（固定下載網址）
+on:
+  push:
+    paths: ["app/**", ".github/workflows/app-build.yml"]
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: app-build, cancel-in-progress: true}
+env:
+  FLUTTER_CHANNEL: stable
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: app}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  config:
+    # 由服務帳戶取得 Firebase 用戶端設定（不印出），供兩個平台建置
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - env: {FIREBASE_SERVICE_ACCOUNT: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}"}
+        run: python -m twalert.setup.firebase_check appcfg fb.json
+      - uses: actions/upload-artifact@v4
+        with: {name: fbcfg, path: fb.json, retention-days: 1}
+
+  android:
+    needs: [test, config]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: lawrence124875/tw-stock-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
+          sparse-checkout: _setup
+      - uses: actions/download-artifact@v4
+        with: {name: fbcfg, path: /tmp}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - name: 簽章金鑰（首次自動產生並存入私人 repo）
+        run: |
+          mkdir -p data/_setup
+          if [ ! -f data/_setup/android-release.jks ]; then
+            pw=$(openssl rand -hex 16)
+            keytool -genkeypair -v -keystore data/_setup/android-release.jks -alias twsa -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass "$pw" -keypass "$pw" -dname "CN=twsa" >/dev/null 2>&1
+            echo "$pw" > data/_setup/android-release.pw
+            cd data && git config user.name "twalert-bot" && git config user.email "actions@users.noreply.github.com" \
+              && git add _setup && git commit -qm "Android 簽章金鑰" && git push -q && cd ..
+          fi
+          pw=$(cat data/_setup/android-release.pw)
+          echo "::add-mask::$pw"
+          printf "storeFile=%s\nstorePassword=%s\nkeyAlias=twsa\nkeyPassword=%s\n" "$GITHUB_WORKSPACE/data/_setup/android-release.jks" "$pw" "$pw" > app/android/key.properties
+      - working-directory: app
+        run: |
+          flutter build apk --release --dart-define-from-file=/tmp/fb.json --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk ../twsa.apk
+      - uses: actions/upload-artifact@v4
+        with: {name: android, path: twsa.apk}
+
+  ios:
+    needs: [test, config]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: fbcfg, path: /tmp}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - working-directory: app
+        run: |
+          flutter build ios --release --no-codesign --dart-define-from-file=/tmp/fb.json --build-number=${{ github.run_number }}
+          mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry ../twsa-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: {name: ios, path: twsa-unsigned.ipa}
+
+  release:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: out, merge-multiple: true}
+      - name: 更新 Release app-latest
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          ls -la out
+          gh release delete app-latest -R "$GITHUB_REPOSITORY" -y --cleanup-tag 2>/dev/null || true
+          gh release create app-latest out/twsa.apk out/twsa-unsigned.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "台股外資追蹤 App（最新版 #${{ github.run_number }}）" \
+            --notes "Android：下載 twsa.apk 直接安裝。iPhone：下載 twsa-unsigned.ipa，用 Sideloadly＋免費 Apple ID 安裝（每 7 天重簽一次）。"
+          echo "下載頁：https://github.com/$GITHUB_REPOSITORY/releases/tag/app-latest" >> "$GITHUB_STEP_SUMMARY"

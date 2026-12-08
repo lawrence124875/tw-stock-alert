@@ -1,0 +1,31 @@
+name: firebase-setup
+# 檢查 Firebase 設定（App 註冊、Firestore 規則、匿名登入）；結果只寫私人 repo _setup/
+# 使用者 12/8 同意：附加 twsa_ 只讀規則、登記台股 App（action=apply）
+on:
+  workflow_dispatch:
+    inputs:
+      action: {description: "diag 或 apply", required: false, default: diag}
+  push:
+    paths: [".github/workflows/firebase-setup.yml", "backend/src/twalert/setup/**"]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: python -m twalert.setup.firebase_check diag data/_setup/firebase.json
+      - name: 套用（只讀規則＋App 登記）
+        run: |
+          python -m twalert.setup.firebase_check rules
+          python -m twalert.setup.firebase_check appcfg /tmp/fb.json
+      - working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A _setup && git commit -qm "firebase setup check" && git push -q || echo "無變更"

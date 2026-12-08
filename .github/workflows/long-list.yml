@@ -1,0 +1,33 @@
+name: long-list
+# 長期名單：每季（1/4/7/10 月 5 日 18:00 台北）更新
+on:
+  schedule: [{cron: "0 10 5 1,4,7,10 *"}]
+  workflow_dispatch:
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: lawrence124875/tw-stock-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
+
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: python -m twalert.signals.long
+      - name: 存入私人資料 repo
+        if: always()
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A signals 2>/dev/null; git commit -qm "long-list $(TZ=Asia/Taipei date +%F)" && { git pull -q --rebase && git push -q; } || echo "無變更"

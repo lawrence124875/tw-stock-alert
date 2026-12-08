@@ -12,6 +12,7 @@ src/twalert/backtest/__init__.py
 src/twalert/backtest/allocation.py
 src/twalert/backtest/metrics.py
 src/twalert/backtest/run.py
+src/twalert/backtest/sp500_effect.py
 src/twalert/backtest/trend.py
 src/twalert/data/__init__.py
 src/twalert/data/guard.py
@@ -20,6 +21,8 @@ src/twalert/data/notify.py
 src/twalert/data/run.py
 src/twalert/data/sources.py
 src/twalert/data/store.py
+src/twalert/setup/__init__.py
+src/twalert/setup/firebase_check.py
 src/twalert/signals/__init__.py
 src/twalert/signals/sp500_filter.py
 tests/test_backtest.py

@@ -1,7 +1,7 @@
 # HANDOFF（只留未完成項；完成即刪）
 
 > 2026-12-08：LC Lab 已建總部私人 repo `lawrence124875/lc-lab-hub`（OWNER-CONTEXT.md 共用規則、PROJECTS.md 專案索引）。開工前先讀總部，再讀本檔。
-分支：`claude/project-thread-848ddd`（PR #1 → main，draft）　規格書：https://claude.ai/artifact/QruxaMJ8gs4f6Ne5KY6nTH（用 Claude_Docs read 讀，ref project id=QruxaMJ8gs4f6Ne5KY6nTH）
+分支：`claude/project-thread-wouf6t`（PR #8 → main）　規格書：https://claude.ai/artifact/QruxaMJ8gs4f6Ne5KY6nTH（用 Claude_Docs read 讀，ref project id=QruxaMJ8gs4f6Ne5KY6nTH）
 規則：全免費、機械工作交 GitHub Actions 只讀摘要、回覆簡短繁中、每模組換新串、App 不下單。
 已有：骨架、`cost.py`（稅費）、CI、模組1 資料抓取（`backend/src/twalert/data/`）。repo 已 Public、已有 main。
 
@@ -12,21 +12,25 @@
 4. 金鑰僅放 GitHub Secrets：`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`FIREBASE_SERVICE_ACCOUNT`、`DATA_REPO_TOKEN`。程式只讀環境變數。
 5. Firebase 僅 Spark，無 Cloud Functions；FCM/Firestore 皆由 Actions 內 firebase-admin 寫入。
 - 影響：模組6改為「Telegram 盤中/盤前/盤後＋Android FCM＋通知紀錄」；config.py 的策略數值須改由私人 repo 載入。
-- 使用者待辦：DATA_REPO_TOKEN（另一串處理中）。預設分支已是 main；Telegram、Firebase Secrets 已設。
 
-## 待辦（依規格書「開發範圍與驗收」）
-1. 【程式完成，驗收中】資料抓取｜待：DATA_REPO_TOKEN 設好後，`data-daily` 連跑 5 交易日（看執行摘要「連續成功日」）。待補來源：ETF 受益權單位數/費用率/規模/成分股、MSCI 調整、法說會、上櫃借券與外資持股（端點待查）。歷史回補：手動跑 `data-backfill`，每次 ≤1 年。
-2. 短線評分與名單（0–100、個股/ETF 各10、產業輪動）｜每日自動產出附指標明細｜**必須**對買進訊號呼叫 `twalert.signals.sp500_filter.apply()`（讀來源 `sp500` 最後一筆漲跌幅），App/Telegram 對 `sp500_ref=True` 的訊號顯示 notes「標普 500 參考」
-3. 長期名單（個股/ETF 各5）｜每季自動更新
-4. 回測（已有：`backtest` workflow＝資產配置＋指數趨勢法，報告寫私人 repo `backtest/latest.md`；待補：個股訊號回測 3/5/10年、進出場點、勝率、最大回撤、對比0050）｜App 可看報表
-5. 盤中監控（Actions 每15分，證交所基本市況報導、台指期、美股隔夜盤、ADR溢價、資金分流）｜推播正常1週
-6. 通知（Telegram 盤中/盤前/盤後＋Android FCM＋App 通知紀錄頁）｜三類都收到
-7. 模擬交易（稅費、訊號紀錄、停損停利、資金控管）｜買到賣算出損益
-8. 策略維運（健康度、重新回測、參數建議）｜勝率低時提醒＋新參數
-（Flutter App 隨 4/6/7 逐步補；cron 用 UTC：16:30 TW=08:30 UTC）
+## 待辦（模組2–8 與 App 程式已完成，2026-12-08；剩驗收與資料補齊）
+1. 合併：alert PR #8 → main、data PR #2（params）→ `claude/quirky-newton-1zbpuf`。合併後排程才生效（workflow 必須在預設分支）。
+2. 驗收：`data-daily` 連跑 5 交易日；`intraday` 推播正常 1 週；三類通知（盤前／盤中／盤後）都收到；`strategy-weekly` 首次手動跑一次（需先有歷史資料）。
+3. 歷史回補：12/8 已跑 2025-12-01~2026-12-07；回測 3/5/10 年需再手動跑 `data-backfill` 逐年往前（每次 ≤1 年，同時只能排一個）。`twse_foreign_hold` 尚未設 history=True（長期名單外資持股趨勢目前只靠每日累積）。
+4. 待補來源：ETF 費用率／追蹤誤差（無免費結構化來源，長期名單暫不計）、ETF 成分股與 MSCI 調整、法說會、上櫃借券與外資持股。ETF「成分股外資動向」暫以大盤外資與 ETF 本身外資買超代替。
+5. iOS：未簽章 IPA 以 Sideloadly＋免費 Apple ID 安裝，7 天需重簽；iPhone 無推播，看 Telegram 與 App 通知紀錄頁。
+
+## 模組2–8 與 App 架構（2026-12-08）
+- 每日 16:30 `data-daily`：抓資料 → `twalert.signals.run`（短線名單＋標普過濾 → 自動模擬交易 → App 圖表資料 `twsa_stock/<代號>` → 盤後摘要）。
+- 08:30 `premarket`：昨晚美股、用最新標普重算買進分數、事件日曆（`twsa_meta/events`）。
+- 09:00–13:30 每 15 分 `intraday`：名單分數 ≥ 門檻且盤中確認數達標 → 推播（同檔一天一次，記在 `twsa_intraday/<日期>`）。
+- 每季 `long-list`；每週六 `strategy-weekly`（訊號回測＋健康度／參數建議 → `params/suggested/`，使用者跑 `adopt-params` 採用）；每週一 09:00 `weekly-health`（Telegram 摘要，不需 Claude）。
+- 參數全在私人 `params/`：scoring、paper、intraday、long、maintenance、sp500_filter、backtest。程式沒有任何數值預設。
+- Firestore（App 讀）：`twsa_lists/{short,long}`、`twsa_paper/auto`、`twsa_backtest/{signals,alloc}`、`twsa_strategy/health`、`twsa_intraday/latest`、`twsa_notifications`、`twsa_stock/<代號>`。規則只附加「twsa_ 開頭可讀」段落（`firebase-setup` workflow；舊版規則可在 Firebase 主控台還原）。
+- App：`app/`（Flutter 3.50，material_ui 套件、syncfusion 圖表；K 線從 Yahoo、法人從 Firestore；「我的模擬」存手機本機）。`app-build` 由服務帳戶產生 Firebase 用戶端設定（`--dart-define-from-file`，不進 repo），Android 簽章金鑰存私人 repo `_setup/`，產物發布到 Release `app-latest`。
 
 ## 下一串提示詞
-「接續 tw-stock-alert，讀 docs/HANDOFF.md 與規格書，做待辦 2（短線評分與名單：0–100 分、個股/ETF 各 10、產業輪動，讀模組1 存的資料，data_ok=False 不產名單；策略參數放私人 repo `tw-stock-data/params/`，公開 repo 不得含參數），順便補模組1 待補來源中 ETF 受益權單位數；測試交給 Actions 只回報摘要；完成後更新 HANDOFF、寫下一串提示詞、開 draft PR。」
+「接續 tw-stock-alert，讀 docs/HANDOFF.md。確認 PR 已合併、各排程已在 main 跑過；讀 Actions 摘要檢查 data-daily／premarket／intraday／strategy-weekly 是否正常並修正；繼續逐年回補歷史資料後跑 strategy-weekly；補待補來源。測試交給 Actions 只回報摘要。」
 
 ## 標普過濾＋配置/趨勢回測（2026-12-08，alert PR #2、data PR #1 已合併）
 - 新來源 `sp500`（Yahoo ^GSPC，非關鍵）；打折級距在私人 `params/sp500_filter.json`（tiers），無檔不打折。

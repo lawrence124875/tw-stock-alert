@@ -1,0 +1,6 @@
+requests
+pandas
+firebase-admin
+
+[dev]
+pytest

@@ -100,7 +100,7 @@ class _ListBody extends StatelessWidget {
 
   Widget _items(BuildContext context, List? items) {
     if (items == null || items.isEmpty) return const Empty('今日沒有符合條件的標的');
-    items = items.take(topN).toList();
+    final shown = items.take(topN).toList();
     return ListView.separated(
       itemCount: items.length,
       separatorBuilder: (_, _) => const Divider(height: 1),

@@ -1,0 +1,25 @@
+name: factor-probe
+# 暫時：測試歷史資料端點可否從 Actions 存取（完成後刪）
+on:
+  push: {branches: [claude/project-thread-hfaoxz], paths: [.github/workflows/factor-probe.yml]}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0"
+          p(){ echo "=== $1"; curl -sS -m 40 -A "$UA" "${@:2}" -o /tmp/o -w "HTTP %{http_code} %{size_download}B\n"; iconv -f big5 -t utf-8 -c /tmp/o 2>/dev/null | head -c 600 | tr '\n' ' '; echo; sleep 3; }
+          p twse_price "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20160104&type=ALLBUT0999&response=json"
+          p twse_t86 "https://www.twse.com.tw/rwd/zh/fund/T86?date=20160104&selectType=ALLBUT0999&response=json"
+          p twse_qfii "https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS?date=20160104&selectType=ALLBUT0999&response=json"
+          p tpex_price "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2016/01/04&response=json"
+          p tpex_insti "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?date=2016/01/04&type=Daily&sect=EW&response=json"
+          p tpex_qfii1 "https://www.tpex.org.tw/www/zh-tw/insti/qfiiStat?date=2016/01/04&response=json"
+          p tpex_qfii2 "https://www.tpex.org.tw/www/zh-tw/insti/qfii?date=2016/01/04&response=json"
+          p tpex_qfii3 "https://www.tpex.org.tw/web/stock/3insti/qfii/qfii_result.php?l=zh-tw&d=105/01/04&o=json"
+          p mops_rev_sii "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_105_1_0.html"
+          p mops_rev_otc "https://mopsov.twse.com.tw/nas/t21/otc/t21sc03_105_1_0.html"
+          p mops_is "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04" -d "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=sii&year=105&season=01"
+          p mops_bs "https://mopsov.twse.com.tw/mops/web/ajax_t163sb05" -d "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=otc&year=105&season=01"
+          p mops_new "https://mops.twse.com.tw/mops/"
+          p twse_delist "https://www.twse.com.tw/rwd/zh/company/suspendListing?response=json"

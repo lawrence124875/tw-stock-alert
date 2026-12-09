@@ -102,10 +102,10 @@ class _ListBody extends StatelessWidget {
     if (items == null || items.isEmpty) return const Empty('今日沒有符合條件的標的');
     final shown = items.take(topN).toList();
     return ListView.separated(
-      itemCount: items.length,
+      itemCount: shown.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (_, i) {
-        final x = Map<String, dynamic>.from(items[i]);
+        final x = Map<String, dynamic>.from(shown[i]);
         final det = (x['details'] as List? ?? []).cast<String>();
         return ListTile(
           leading: ScoreBadge(numOf(x['score']) ?? 0),

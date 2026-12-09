@@ -5,6 +5,30 @@
 規則：全免費、機械工作交 GitHub Actions 只讀摘要、回覆簡短繁中、每模組換新串、App 不下單。
 已有：骨架、`cost.py`（稅費）、CI、模組1 資料抓取（`backend/src/twalert/data/`）。repo 已 Public、已有 main。
 
+## 本串待辦（A→B→C，2026-12-09 起，分支 `claude/project-thread-cvra0o`；完成一項刪一項）
+規則：全免費；App 不下單；策略參數／結果只放私人 repo（params/ 等），公開 repo 無數值；Firestore 加 twsa_ 前綴、按群組打包寫入。
+- A1 signals_bt 計入手續費（折扣參數）、證交稅（股 0.3%／ETF 0.1%）、滑價；樣本外／walk-forward；報告並列扣成本前後
+- A2 data-backfill 逐年往前補滿 10 年；twse_foreign_hold 改 history=True 並回補
+- A3 三個虛擬帳戶（短線／長期名單／美股 ETF，各 30 萬，App 可改本金→封存重算、門檻重計時）；盤中通知價＋滑價、盤後隔日開盤；零股（最低手續費＋稅）；分數排序、單檔上限、最多檔數；報表（淨值、已實現／未實現、總／年化、勝率、獲利因子、MDD、對比 0050 持有與 200MA 趨勢；依階段／題材／訊號組合）；真實成交輸入欄位
+- A4 短線通知 5／20／60 日後報酬追蹤
+- A5 上線門檻 params/gate.json：模擬→虛擬小額→虛擬正常，自動升降級＋Telegram
+- A6 每月保活提交；workflow 失敗發 Telegram；data-daily 18:00 補跑（data_ok=False 才跑）；私人 repo 預設分支改 main；修 parquet 每日整檔重寫
+- A7 排除處置／注意／全額交割；成交值門檻（params）
+- B1 大盤風險燈號（台指期外資未平倉、標普、匯率）
+- B2 新來源：集保大戶週變化、融資融券、上櫃借券、上櫃外資持股（注意公布時間／lag）
+- B3 外資持有成本估算（連買期加權均價、現價距成本%、可調建議進場價）
+- B4 事件日曆：月營收公布日、除權息、法說會、FOMC；營收年增＋外資買超篩選
+- B5 新台幣升值＋外資買超加分
+- B 規則：新因子先回測，有效才進評分，無效只顯示；之後固定評分方式
+- C1 全市場每日評分＋建議價，按產業打包寫 Firestore；App「探索」頁
+- C2 題材／產業排行（themes.json 在私人 params；MOPS 主要業務核對、每季建議新成員；熱度排行；前 10/20＋流動性門檻）
+- C3 美股 ETF 獨立分類＋獨立虛擬帳戶（00646、00662、00757、00830、00668、00924）
+- C4 App：首頁燈號、個股「籌碼」分頁＋題材標籤、「成績單」頁、回測頁扣成本前後＋樣本外、指標「?」說明
+- C5 部位大小建議（ATR 停損、固定風險比例）＋產業集中提示
+- C6 Telegram 分級（高分／異常／升降級）、盤後摘要、週報、同檔合併
+- 驗收：CI 全過；各排程在 main 實跑並讀摘要；app-build 產出 APK／IPA
+- 總部規則待確認：OWNER-CONTEXT 規定 APK/IPA 發佈到私人 repo Release，目前在公開 repo Release `app-latest`
+
 ## 架構變更（使用者補充，優先於規格書）
 1. 通知一律走 Telegram 機器人（iPhone 免費 Apple ID 側載，無 iOS 推播）；App 有「通知紀錄」頁（讀 Firestore `notifications`）。Android 另保留 FCM。
 2. Actions 自動建 Android APK（artifact／Release 可下載）；iOS 以 macOS runner 出未簽名 IPA，供 AltStore／Sideloader 側載（待驗證）。

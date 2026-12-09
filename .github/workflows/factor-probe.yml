@@ -1,0 +1,24 @@
+name: factor-probe
+on:
+  push: {branches: [claude/project-thread-hfaoxz], paths: [.github/workflows/factor-probe.yml]}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        run: |
+          import requests, time
+          H={"User-Agent":"Mozilla/5.0"}
+          for u in ["https://www.twse.com.tw/rwd/zh/exRight/TWT49U?startDate=20160101&endDate=20161231&response=json",
+                    "https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ?startDate=2016/01/01&endDate=2016/12/31&response=json",
+                    "https://www.tpex.org.tw/www/zh-tw/afterTrading/exDailyQ?startDate=2016/01/01&endDate=2016/12/31&response=json",
+                    "https://www.tpex.org.tw/www/zh-tw/afterTrading/exRight?startDate=2016/01/01&endDate=2016/12/31&response=json",
+                    "https://www.tpex.org.tw/web/stock/exright/dailyquo/exDailyQ_result.php?l=zh-tw&d=105/01/01&ed=105/12/31&o=json"]:
+              time.sleep(3)
+              try:
+                  r=requests.get(u,headers=H,timeout=60); print("==",u[:90],r.status_code,len(r.text))
+                  j=r.json(); ts=j.get("tables") or [j]
+                  for t in ts:
+                      if t.get("fields"): print(t.get("title"),len(t.get("data") or []),t["fields"]); print((t.get("data") or [])[:2])
+                  print({k:v for k,v in j.items() if k not in("tables","data","fields")} if isinstance(j,dict) else "")
+              except Exception as e: print("ERR",e, r.text[:200])

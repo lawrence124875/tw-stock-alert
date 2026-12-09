@@ -28,7 +28,7 @@
 - 待辦：tpex_valuation 端點以 live-smoke 確認；回補後看 advice/*.md 調預設參數。
 
 ## App 外觀（2026-12-09）
-- 名稱定「外資雷達」（使用者選）；圖示由 `app/tool/make_icon.py` 產生（改圖改腳本再跑）；跟隨系統深色模式（`ThemeMode.system`）；首頁「今日」儀表板（`pages/home_page.dart`：資料狀態、大盤、名單前5、最新通知，使用者選的 UI 方向 A）；名單頁可切前 10／20 名（存本機，私人 params n=20）。
+- 名稱定「外資雷達」（使用者選）；圖示由 `app/tool/make_icon.py` 產生（改圖改腳本再跑）；跟隨系統深色模式（`ThemeMode.system`）；首頁「今日」儀表板（`pages/home_page.dart`：資料狀態、大盤、名單前5、最新通知，使用者選的 UI 方向 A）；名單頁可切前 10／20 名（存本機，私人 params n=20）。離線可開（推播訂閱不阻塞啟動，Firestore 本機快取＋「離線中」提示條）。
 
 ## 模組2–8 與 App 架構（2026-12-08）
 - 每日 16:30 `data-daily`：抓資料 → `twalert.signals.run`（短線名單＋標普過濾 → 自動模擬交易 → App 圖表資料 `twsa_stock/<代號>` → 盤後摘要）。

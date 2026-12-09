@@ -6,6 +6,7 @@ on:
     inputs:
       years: {description: "日資料年份 JSON 陣列，例 [2024,2025]（空白=2015–今年）", required: false}
       fund: {description: "也抓月營收與季報（yes/no）", required: false, default: "yes"}
+      daily_kind: {description: "日資料工作：daily＝全部重抓、insti＝只重抓法人買賣超（覆寫既有面板）", required: false, default: "daily"}
       kinds: {description: "基本面工作要抓的種類（空白=revenue,fin,exright）", required: false}
       fyears: {description: "月營收／季報年份 JSON 陣列（空白=2014–今年）；只補基本面時日資料年份填 []", required: false}
 jobs:
@@ -31,7 +32,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e backend
-      - run: |
+      - uses: actions/checkout@v4
+        if: inputs.daily_kind == 'insti'
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data, sparse-checkout: factor/panel}
+      - if: inputs.daily_kind == 'insti'
+        run: python -m twalert.factor.fetch insti --year ${{ matrix.year }} --src data/factor/panel/daily_${{ matrix.year }}.parquet
+      - if: inputs.daily_kind != 'insti'
+        run: |
           args=(daily --year ${{ matrix.year }})
           [ "${{ matrix.year }}" = 2015 ] && args+=(--start 2015-10-01)
           python -m twalert.factor.fetch "${args[@]}"

@@ -81,3 +81,12 @@ def test_exright_total_return():
                       columns="date code close ret value fnet tnet fhold".split())
     p = P.build(df, exright=ex)
     assert abs(p.adj["1101"].iloc[-1] - 1.0) < 1e-9  # 除息 1 元：價格跌但總報酬 0
+
+
+def test_insti_new_field_names():
+    rows = [{"證券代號": "2330", "外陸資買進股數(不含外資自營商)": "9", "外陸資買賣超股數(不含外資自營商)": "1,000",
+             "外資自營商買賣超股數": "7", "投信買賣超股數": "5"}]
+    df = F.parse_insti(rows, "證券代號")
+    assert df.loc[0, "fnet"] == 1000 and df.loc[0, "tnet"] == 5
+    rows = [{"代號": "1", "外資及陸資(不含外資自營商)-買賣超股數": "-3", "外資自營商-買賣超股數": "8", "投信-買賣超股數": "2"}]
+    assert F.parse_insti(rows, "代號").loc[0, "fnet"] == -3

@@ -1,0 +1,15 @@
+name: scheduler
+# 排程備援：外部服務（cron-job.org）每 15 分鐘 dispatch 本 workflow，
+# 補跑其他 workflow 自己 cron 該跑卻沒跑的；內建排程正常時會自動略過（不重複）。
+on:
+  workflow_dispatch:
+permissions: {actions: write, contents: read}
+concurrency: {group: scheduler, cancel-in-progress: false}
+jobs:
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python .github/scripts/dispatch_due.py
+        env: {GH_TOKEN: "${{ github.token }}"}

@@ -7,10 +7,11 @@
 
 ## A/B/C 升級（2026-12-09，alert／data 分支 `claude/project-thread-cvra0o`）
 ### 剩餘待辦（完成即刪）
-- 使用者：私人 repo 預設分支改名為 main（GitHub → tw-stock-data → Settings → General → Default branch 旁的鉛筆 → 改 `main`）；proxy 不能改 repo 設定。
+- 使用者：刪公開 repo 的 `app-latest` release（APK/IPA 已改放私人 repo；session 無刪 release 權限）。
+- 排程：本 repo 內建 schedule 從未觸發（event=schedule 0 次，至 12/9 10:20 UTC）。備援 `scheduler.yml`＋`.github/scripts/dispatch_due.py`：外部 cron-job.org 每 15 分鐘 dispatch scheduler，它讀各 workflow 自己的 cron 補跑；已有執行就略過。待使用者建 PAT（Actions 寫入，限 tw-stock-alert）並設 cron-job.org。
 - 回補：main 上 dispatch `data-backfill` years=2016-2025（每年一機平行，含 twse_foreign_hold、融資融券、上櫃借券／外資持股、處置／注意）；完成後跑 `b-eval`（新因子十年回測，結果＝固定評分方式）、`strategy-weekly`（含 walk-forward）。
 - 使用者確認：`themes-check`（mode=check）產出私人 `themes/check.md` 的「有疑問」清單；每季 suggest 的新成員確認後才加進 `params/themes.json`。
-- 驗收：各排程在 main 實跑一次並讀摘要；app-build 在 main 出 APK/IPA。
+- 驗收：各排程在 main 實跑一次並讀摘要（app-build 在 main 出 APK/IPA 已完成 12/9）。
 ### 架構（新增）
 - 成本 `costs.py`：法定費率在 config；折扣、最低手續費（整股／零股）、滑價在私人 `params/costs.json`。signals_bt 報告並列扣前／扣後＋walk-forward（`params/backtest.json` walk_forward）。
 - 虛擬帳戶 `accounts/`（book 零股成交、report 報表、bench 0050 持有／200MA、gate 上線門檻、track 事後追蹤、run 每日）：參數 `params/accounts.json`、`gate.json`；狀態 `paper/accounts/<帳戶>.json`、每日輸入按月 `paper/accounts/log/*.jsonl`（改本金重播用）；Firestore `twsa_accounts/{short,long,us_etf}`、`twsa_report/latest`。App 改本金寫 `twsa_settings/accounts`（規則只允許三個數字欄位，firebase-setup 已套用）。盤中成交記在 `twsa_intraday/<日期>.fills`。

@@ -7,6 +7,7 @@ on:
       date: {description: "日期 YYYY-MM-DD（空白=今天）", required: false}
       only: {description: "只跑這些來源（逗號分隔）", required: false}
       ping: {description: "成功也發 Telegram（測試用）", type: boolean, default: false}
+      retry: {description: "18:00 補跑模式（資料已齊就不跑）", type: boolean, default: false}
 concurrency: {group: data-repo, cancel-in-progress: false}
 jobs:
   fetch:
@@ -29,7 +30,7 @@ jobs:
       - name: 18:00 補跑判斷
         id: gate
         run: |
-          if [ "${{ github.event.schedule }}" = "0 10 * * 1-5" ]; then
+          if [ "${{ github.event.schedule }}" = "0 10 * * 1-5" ] || [ "${{ inputs.retry }}" = "true" ]; then
             python -m twalert.data.run --need-retry && echo "go=1" >> "$GITHUB_OUTPUT" || echo "go=0" >> "$GITHUB_OUTPUT"
           else echo "go=1" >> "$GITHUB_OUTPUT"; fi
       - name: 抓取＋檢查

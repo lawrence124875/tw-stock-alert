@@ -11,7 +11,6 @@
 - 回補：main 上 dispatch `data-backfill` years=2016-2025（每年一機平行，含 twse_foreign_hold、融資融券、上櫃借券／外資持股、處置／注意）；完成後跑 `b-eval`（新因子十年回測，結果＝固定評分方式）、`strategy-weekly`（含 walk-forward）。
 - 使用者確認：`themes-check`（mode=check）產出私人 `themes/check.md` 的「有疑問」清單；每季 suggest 的新成員確認後才加進 `params/themes.json`。
 - 驗收：各排程在 main 實跑一次並讀摘要；app-build 在 main 出 APK/IPA。
-- 總部規則待確認：OWNER-CONTEXT 規定 APK/IPA 發佈到私人 repo Release，目前在公開 repo Release `app-latest`（沿用中）。
 ### 架構（新增）
 - 成本 `costs.py`：法定費率在 config；折扣、最低手續費（整股／零股）、滑價在私人 `params/costs.json`。signals_bt 報告並列扣前／扣後＋walk-forward（`params/backtest.json` walk_forward）。
 - 虛擬帳戶 `accounts/`（book 零股成交、report 報表、bench 0050 持有／200MA、gate 上線門檻、track 事後追蹤、run 每日）：參數 `params/accounts.json`、`gate.json`；狀態 `paper/accounts/<帳戶>.json`、每日輸入按月 `paper/accounts/log/*.jsonl`（改本金重播用）；Firestore `twsa_accounts/{short,long,us_etf}`、`twsa_report/latest`。App 改本金寫 `twsa_settings/accounts`（規則只允許三個數字欄位，firebase-setup 已套用）。盤中成交記在 `twsa_intraday/<日期>.fills`。
@@ -59,7 +58,7 @@
 - 每季 `long-list`；每週六 `strategy-weekly`（訊號回測＋健康度／參數建議 → `params/suggested/`，使用者跑 `adopt-params` 採用）；每週一 09:00 `weekly-health`（Telegram 摘要，不需 Claude）。
 - 參數全在私人 `params/`：scoring、paper、intraday、long、maintenance、sp500_filter、backtest。程式沒有任何數值預設。
 - Firestore（App 讀）：`twsa_lists/{short,long}`、`twsa_paper/auto`、`twsa_backtest/{signals,alloc}`、`twsa_strategy/health`、`twsa_intraday/latest`、`twsa_notifications`、`twsa_stock/<代號>`。規則只附加「twsa_ 開頭可讀」段落（`firebase-setup` workflow；舊版規則可在 Firebase 主控台還原）。
-- App：`app/`（Flutter 3.50，material_ui 套件、syncfusion 圖表；K 線從 Yahoo、法人從 Firestore；「我的模擬」存手機本機）。`app-build` 由服務帳戶產生 Firebase 用戶端設定（`--dart-define-from-file`，不進 repo），Android 簽章金鑰存私人 repo `_setup/`，產物發布到 Release `app-latest`。
+- App：`app/`（Flutter 3.50，material_ui 套件、syncfusion 圖表；K 線從 Yahoo、法人從 Firestore；「我的模擬」存手機本機）。`app-build` 由服務帳戶產生 Firebase 用戶端設定（`--dart-define-from-file`，不進 repo），Android 簽章金鑰存私人 repo `_setup/`，產物只在 main 直接上傳到私人 repo tw-stock-data 的 Release `app-latest`（不放公開 repo Release／Artifacts；用 DATA_REPO_TOKEN）。
 
 ## 下一串提示詞
 「接續 tw-stock-alert＋tw-stock-data，先讀 lc-lab-hub 總部規則再讀 docs/HANDOFF.md。處理「A/B/C 升級 → 剩餘待辦」：確認 10 年回補完成後跑 b-eval 與 strategy-weekly，讀 Actions 摘要確認 data-daily（含 18:00 補跑）／intraday／premarket／weekly-report／keepalive 在 main 正常，回報 themes-check 疑問清單。測試交給 Actions 只回報摘要。」

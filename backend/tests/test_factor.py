@@ -70,3 +70,14 @@ def test_panel_survivorship_and_returns():
     p = P.build(df)
     assert p.last["2002"] == 2 and p.adj["2002"].iloc[-1] == 1.0  # 下市後持平，不被剔除
     assert abs(p.adj["1101"].iloc[-1] - 1.5) < 1e-9
+
+
+def test_exright_total_return():
+    ex = F.parse_exright([{"資料日期": "105年01月06日", "股票代號": "1101", "除權息參考價": "9.00"},
+                          {"除權息日期": "105/01/07", "代號": "4157", "除權息參考價": "31.49"}])
+    assert ex["date"].dt.strftime("%Y-%m-%d").tolist() == ["2016-01-06", "2016-01-07"]
+    d = pd.bdate_range("2016-01-05", periods=2)
+    df = pd.DataFrame([(d[0], "1101", 10.0, 0.0, 1e8, 0, 0, 1), (d[1], "1101", 9.0, -0.1, 1e8, 0, 0, 1)],
+                      columns="date code close ret value fnet tnet fhold".split())
+    p = P.build(df, exright=ex)
+    assert abs(p.adj["1101"].iloc[-1] - 1.0) < 1e-9  # 除息 1 元：價格跌但總報酬 0

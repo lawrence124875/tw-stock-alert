@@ -6,6 +6,7 @@ on:
     inputs:
       years: {description: "日資料年份 JSON 陣列，例 [2024,2025]（空白=2015–今年）", required: false}
       fund: {description: "也抓月營收與季報（yes/no）", required: false, default: "yes"}
+      kinds: {description: "基本面工作要抓的種類（空白=revenue,fin,exright）", required: false}
       fyears: {description: "月營收／季報年份 JSON 陣列（空白=2014–今年）；只補基本面時日資料年份填 []", required: false}
 jobs:
   plan:
@@ -48,9 +49,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e backend
-      - run: |
-          [ ${{ matrix.year }} -ge 2015 ] && python -m twalert.factor.fetch revenue --year ${{ matrix.year }} || true
-          python -m twalert.factor.fetch fin --year ${{ matrix.year }} || true
+      - env: {K: "${{ inputs.kinds || 'revenue,fin,exright' }}"}
+        run: |
+          y=${{ matrix.year }}
+          [[ $K == *exright* && $y -ge 2015 ]] && { python -m twalert.factor.fetch exright --year $y || true; }
+          [[ $K == *revenue* && $y -ge 2015 ]] && { python -m twalert.factor.fetch revenue --year $y || true; }
+          [[ $K == *fin* ]] && { python -m twalert.factor.fetch fin --year $y || true; }
+          true
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "panel-fund-${{ matrix.year }}", path: factor/panel/, if-no-files-found: ignore, retention-days: 7}

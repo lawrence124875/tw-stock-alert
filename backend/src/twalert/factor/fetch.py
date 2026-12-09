@@ -6,6 +6,9 @@
 python -m twalert.factor.fetch daily --year 2016 [--start 2016-01-01 --end 2016-12-31]
 python -m twalert.factor.fetch revenue --year 2016
 python -m twalert.factor.fetch fin --year 2016
+python -m twalert.factor.fetch exright --year 2016
+・exright_<年>.parquet：除權息計算結果（date, code, ref 除權息參考價）。官方「漲跌價差」在除息日是對前日收盤，
+  不含配息；面板以 收盤／除權息參考價 改算當日報酬，報酬才含股利（總報酬）。
 日誌只印筆數與缺漏，不印任何績效。"""
 from __future__ import annotations
 import argparse
@@ -306,9 +309,45 @@ def run_fin(year: int, out: Path) -> int:
     return len(df)
 
 
+# ---------- 除權息 ----------
+def roc_date(s: str) -> pd.Timestamp | None:
+    m = re.match(r"(\d{2,3})\D+(\d{1,2})\D+(\d{1,2})", str(s))
+    return pd.Timestamp(int(m[1]) + 1911, int(m[2]), int(m[3])) if m else None
+
+
+def parse_exright(rows: list[dict]) -> pd.DataFrame:
+    out = []
+    for r in rows:
+        f = list(r.keys())
+        dk, ck, rk = pick(f, "日期"), pick(f, "代號"), pick(f, "除權息參考價")
+        d = roc_date(r.get(dk)) if dk else None
+        ref = num(r.get(rk)) if rk else np.nan
+        if d is not None and ref > 0:
+            out.append((d, str(r.get(ck, "")).strip(), ref))
+    return pd.DataFrame(out, columns=["date", "code", "ref"])
+
+
+def run_exright(year: int, out: Path) -> int:
+    rows = []
+    j = http.get("https://www.twse.com.tw/rwd/zh/exRight/TWT49U",
+                 params={"startDate": f"{year}0101", "endDate": f"{year}1231", "response": "json"}).json()
+    rows += twse_json(j) or []
+    j = http.get("https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ",
+                 params={"startDate": f"{year}/01/01", "endDate": f"{year}/12/31", "response": "json"}).json()
+    for t in j.get("tables") or []:
+        rows += [dict(zip(t.get("fields") or [], x)) for x in t.get("data") or []]
+    df = parse_exright(rows).drop_duplicates(["date", "code"])
+    if df.empty:
+        return 0
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(out, index=False)
+    print(f"{year} 除權息 {len(df)} 筆")
+    return len(df)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["daily", "revenue", "fin"])
+    ap.add_argument("kind", choices=["daily", "revenue", "fin", "exright"])
     ap.add_argument("--year", type=int, required=True)
     ap.add_argument("--start")
     ap.add_argument("--end")
@@ -322,6 +361,8 @@ def main(argv=None):
         n = run_daily(s, e, out / f"daily_{a.year}.parquet")
     elif a.kind == "revenue":
         n = run_revenue(a.year, out / f"revenue_{a.year}.parquet", today)
+    elif a.kind == "exright":
+        n = run_exright(a.year, out / f"exright_{a.year}.parquet")
     else:
         n = run_fin(a.year, out / f"fin_{a.year}.parquet")
     sys.exit(0 if n else 1)

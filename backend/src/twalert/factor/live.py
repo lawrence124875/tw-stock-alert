@@ -67,6 +67,7 @@ def update(today: date) -> None:
         if rows:
             _append(root / f"revenue_{y}.parquet", pd.concat(rows, ignore_index=True), ["ym", "code"])
             print(f"月營收 {y}-{m:02d} 更新")
+    F.run_exright(today.year, root / f"exright_{today.year}.parquet")
     if today.weekday() == 0:
         for y in sorted({today.year, today.year - 1}):
             F.run_fin(y, root / f"fin_{y}.parquet")

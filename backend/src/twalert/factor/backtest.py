@@ -261,7 +261,7 @@ def report(meta: dict, rows: list[dict], cfg: dict, audit: dict, res: list[dict]
     L = [f"# 十年因子比較回測（{meta['generated']}）", "",
          f"- 期間：{meta['start']} ~ {meta['end']}；找參數 {meta['start']} ~ {meta['split_prev']}（約 7 年），"
          f"驗證 {meta['split']} ~ {meta['end']}（約 3 年，鎖定）",
-         f"- 進出場：t 日收盤算訊號、t+1 收盤等權買進、持有 {H20}／{H60} 個交易日；每 {cfg['sample_every']} 個交易日取一次樣本",
+         f"- 進出場：t 日收盤算訊號、t+1 收盤等權買進、持有 {H20}／{H60} 個交易日；每 {cfg['sample_every']} 個交易日取一次樣本；報酬含除權息（總報酬）",
          f"- 成本：手續費 {FEE_RATE*100:.4f}%×2、證交稅 股票 {TAX_STOCK*100:.1f}%／0050 {TAX_ETF*100:.1f}%、"
          f"滑價每邊 {cfg['slippage']['base']*100:.2f}%（日均成交 < {cfg['slippage']['low_liq_adv']/1e8:.1f} 億改 "
          f"{cfg['slippage']['low_liq']*100:.2f}%）", "",

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data.dart';
 import '../widgets/common.dart';
@@ -12,19 +13,42 @@ class ListsPage extends StatefulWidget {
 
 class _ListsPageState extends State<ListsPage> {
   String kind = 'short';
+  int topN = 10; // 顯示前幾名（10／20），存手機本機
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) => setState(() => topN = p.getInt('list_top_n') ?? 10));
+  }
+
+  void _setTopN(int v) {
+    setState(() => topN = v);
+    SharedPreferences.getInstance().then((p) => p.setInt('list_top_n', v));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.all(12),
-        child: SegmentedButton<String>(
+        child: Row(children: [
+          Expanded(child: SegmentedButton<String>(
           segments: const [
             ButtonSegment(value: 'short', label: Text('短線名單'), icon: Icon(Icons.flash_on)),
             ButtonSegment(value: 'long', label: Text('長期名單'), icon: Icon(Icons.savings)),
           ],
           selected: {kind},
           onSelectionChanged: (s) => setState(() => kind = s.first),
-        ),
+          )),
+          const SizedBox(width: 8),
+          PopupMenuButton<int>(
+            tooltip: '顯示筆數',
+            initialValue: topN,
+            onSelected: _setTopN,
+            itemBuilder: (_) => [for (final v in [10, 20]) PopupMenuItem(value: v, child: Text('前 $v 名'))],
+            child: Chip(label: Text('前 $topN')),
+          ),
+        ]),
       ),
       Expanded(
         child: StreamBuilder<Map<String, dynamic>?>(
@@ -35,7 +59,7 @@ class _ListsPageState extends State<ListsPage> {
             if (snap.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
             if (d == null) return const Empty('名單尚未產生');
             if (d['data_ok'] == false) return Empty('${ymdText(d['date'])} 資料異常，今日不發建議');
-            return _ListBody(d: d, isShort: kind == 'short');
+            return _ListBody(d: d, isShort: kind == 'short', topN: topN);
           },
         ),
       ),
@@ -46,7 +70,8 @@ class _ListsPageState extends State<ListsPage> {
 class _ListBody extends StatelessWidget {
   final Map<String, dynamic> d;
   final bool isShort;
-  const _ListBody({required this.d, required this.isShort});
+  final int topN;
+  const _ListBody({required this.d, required this.isShort, required this.topN});
   @override
   Widget build(BuildContext context) {
     final tabs = ['個股', 'ETF', if (isShort) '產業輪動'];
@@ -73,6 +98,7 @@ class _ListBody extends StatelessWidget {
 
   Widget _items(BuildContext context, List? items) {
     if (items == null || items.isEmpty) return const Empty('今日沒有符合條件的標的');
+    items = items.take(topN).toList();
     return ListView.separated(
       itemCount: items.length,
       separatorBuilder: (_, _) => const Divider(height: 1),

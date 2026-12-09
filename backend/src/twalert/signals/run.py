@@ -137,15 +137,21 @@ def main(argv=None) -> int:
     out = build_lists(ymd, cfg)
     publish(out)
     print(f"名單：個股 {len(out['stocks'])}、ETF {len(out['etfs'])}、產業 {len(out['sectors'])}")
-    from ..paper import engine
-    paper = engine.daily(ymd, out)
-    codes = [x["code"] for x in out["stocks"] + out["etfs"]] + [p["code"] for p in paper.get("positions", [])]
+    from ..accounts import run as acc
+    try:
+        accs = acc.daily(ymd, out)
+    except Exception as e:  # noqa: BLE001  帳戶失敗不影響名單與摘要
+        import traceback
+        traceback.print_exc()
+        accs = {"msgs": [f"⚠️ 虛擬帳戶更新失敗：{str(e)[:120]}"], "report": None}
+    codes = [x["code"] for x in out["stocks"] + out["etfs"]] + \
+        [p["code"] for d in (accs.get("docs") or {}).values() for p in d.get("positions", [])]
     try:
         print(f"圖表資料：{export_series(list(dict.fromkeys(codes)), ymd)} 檔")
     except Exception as e:
         print(f"[series] 失敗：{e}")
     if not a.no_push:
-        lines = summary_lines(out) + engine.summary_lines(paper)
+        lines = summary_lines(out) + (acc.summary_lines(accs) or accs.get("msgs", []))
         send("postmarket", f"📊 盤後摘要 {ymd[:4]}-{ymd[4:6]}-{ymd[6:]}", lines)
     if p := os.getenv("GITHUB_STEP_SUMMARY"):
         with open(p, "a", encoding="utf-8") as f:

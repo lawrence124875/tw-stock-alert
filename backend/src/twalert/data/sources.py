@@ -29,7 +29,22 @@ def roc(d: date) -> str:
     return f"{d.year - 1911}/{d:%m/%d}"
 
 
+def dedup_fields(fields: list[str]) -> list[str]:
+    """重複欄名：最後一個保留原名（相容舊資料），較前面的加 _1、_2…（如融資「今日餘額_1」、融券「今日餘額」）。"""
+    out, seen = [], {}
+    for i, f in enumerate(fields):
+        f = str(f).strip()
+        later = f in [str(x).strip() for x in fields[i + 1:]]
+        if later:
+            seen[f] = seen.get(f, 0) + 1
+            out.append(f"{f}_{seen[f]}")
+        else:
+            out.append(f)
+    return out
+
+
 def rows_from(fields: list[str], data: list[list]) -> list[dict]:
+    fields = dedup_fields(fields)
     return [dict(zip(fields, r)) for r in data]
 
 
@@ -58,6 +73,12 @@ def _twse(path: str, d: date, title_kw=None, **params):
 def _tpex(path: str, d: date, **params):
     p = {"date": f"{d:%Y/%m/%d}", "response": "json", **params}
     return twse_json(get(f"https://www.tpex.org.tw/www/zh-tw/{path}", params=p).json())
+
+
+def _tpex_post(path: str, d: date, **params):
+    """櫃買新版頁面：GET 偶爾 520，改 POST。"""
+    p = {"date": f"{d:%Y/%m/%d}", "response": "json", **params}
+    return twse_json(get(f"https://www.tpex.org.tw/www/zh-tw/{path}", data=p).json())
 
 
 def _openapi(url: str, _d: date):
@@ -131,6 +152,123 @@ def fx_taifex(d):  # 期交所每日匯率（台銀網站有機器人驗證，�
     return parse_taifex_fx(r.text, d)
 
 
+def twse_margin(d):  # 融資融券餘額（上市，個股）
+    return _twse("marginTrading/MI_MARGN", d, title_kw="彙總", selectType="ALL")
+
+
+def tpex_margin(d):  # 融資融券餘額（上櫃）
+    return _tpex_post("margin/balance", d)
+
+
+def tpex_sbl(d):  # 融券／借券賣出餘額（上櫃；後段「當日餘額」為借券賣出）
+    return _tpex_post("margin/sbl", d)
+
+
+def tpex_foreign_hold(d):  # 僑外資及陸資持股比例（上櫃）
+    return _tpex_post("insti/qfii", d)
+
+
+# ---------- 風險名單：處置、注意、全額交割（變更交易） ----------
+def twse_punish(d):  # 上市處置股（公布日 d；處置期間在欄位內）
+    s = f"{d:%Y%m%d}"
+    j = get("https://www.twse.com.tw/rwd/zh/announcement/punish",
+            params={"startDate": s, "endDate": s, "response": "json"}).json()
+    return twse_json(j) or []
+
+
+def twse_notice(d):  # 上市注意股（公布日 d）
+    s = f"{d:%Y%m%d}"
+    j = get("https://www.twse.com.tw/rwd/zh/announcement/notice",
+            params={"startDate": s, "endDate": s, "response": "json"}).json()
+    return twse_json(j) or []
+
+
+def tpex_disposal(d):  # 上櫃處置股（處置期間涵蓋 d）
+    return _tpex_post("bulletin/disposal", d) or []
+
+
+def tpex_attention(d):  # 上櫃注意股
+    return _tpex_post("bulletin/attention", d) or []
+
+
+def twse_cmode(d):  # 上市變更交易（全額交割），最新一期
+    return _openapi("https://openapi.twse.com.tw/v1/exchangeReport/TWT85U", d) or []
+
+
+def tpex_cmode(d):  # 上櫃變更交易、分盤、管理股票，最新一期
+    return _openapi(OA_TPEX + "tpex_cmode", d) or []
+
+
+# ---------- 週資料／ETF ----------
+def parse_tdcc(text: str) -> list[dict]:
+    """集保戶股權分散表 → 每檔一列：400 張以上、1000 張以上持股比例與總人數。"""
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
+    out: dict[str, dict] = {}
+    for r in rows[1:]:
+        if len(r) < 6:
+            continue
+        dt, code, lv = r[0].strip(), r[1].strip(), r[2].strip()
+        if not lv.isdigit():
+            continue
+        lv = int(lv)
+        o = out.setdefault(code, {"資料日期": dt, "代號": code, "pct400": 0.0, "pct1000": 0.0, "holders": None})
+        pct = float(r[5] or 0)
+        if 12 <= lv <= 15:
+            o["pct400"] = round(o["pct400"] + pct, 4)
+        if lv == 15:
+            o["pct1000"] = round(pct, 4)
+        if lv == 17:
+            o["holders"] = int(float(r[3] or 0))
+    return [o for o in out.values() if o["holders"]]
+
+
+def tdcc(d):  # 集保大戶持股（每週五資料，週六公布；資料日期欄位為準）
+    return parse_tdcc(get("https://opendata.tdcc.com.tw/getOD.ashx?id=1-5", encoding="utf-8").text) or None
+
+
+def parse_etf_nav(j: dict) -> list[dict]:
+    out = []
+    for blk in j.get("a1") or []:
+        for m in blk.get("msgArray") or []:
+            out.append({"代號": m.get("a"), "名稱": m.get("b"), "單位數": m.get("c"), "單位增減": m.get("d"),
+                        "市價": m.get("e"), "預估淨值": m.get("f"), "折溢價%": m.get("g"), "前日淨值": m.get("h"),
+                        "日期": m.get("i"), "時間": m.get("j")})
+    return [x for x in out if x["代號"]]
+
+
+def etf_nav(d):  # ETF 預估淨值與折溢價（證交所 MIS，收盤後為當日最後值）
+    return parse_etf_nav(get("https://mis.twse.com.tw/stock/data/all_etf.txt").json()) or None
+
+
+# ---------- 事件：法說會、上櫃除權息 ----------
+def parse_conf(html: str) -> list[dict]:
+    """公開資訊觀測站法說會一覽（t100sb02_1）。"""
+    out = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+        tds = [re.sub(r"<[^>]+>|&nbsp;", "", x).strip() for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+        if len(tds) >= 4 and re.fullmatch(r"\d{4}", tds[0]) and re.match(r"\d{2,3}/\d{2}/\d{2}", tds[2]):
+            y, m, dd = tds[2][:9].split("/")
+            out.append({"代號": tds[0], "名稱": tds[1], "日期": f"{int(y) + 1911}-{m}-{dd[:2]}", "地點": tds[4] if len(tds) > 4 else ""})
+    return out
+
+
+def mops_conf(d):  # 本月與下月法說會（上市＋上櫃）
+    out = []
+    for k in (0, 1):
+        y, m = (d.year, d.month + k) if d.month + k <= 12 else (d.year + 1, 1)
+        for typ in ("sii", "otc"):
+            r = get("https://mopsov.twse.com.tw/mops/web/ajax_t100sb02_1",
+                    data={"encodeURIComponent": 1, "step": 1, "firstin": 1, "off": 1, "TYPEK": typ,
+                          "year": y - 1911, "month": f"{m:02d}"})
+            r.encoding = "utf-8"
+            out += parse_conf(r.text)
+    return out
+
+
+def tpex_exright(d):  # 上櫃除權息預告
+    return _openapi(OA_TPEX + "tpex_exright_prepost", d) or []
+
+
 # ---------- 月／季／事件（OpenAPI 取最新一期） ----------
 OA_TWSE = "https://openapi.twse.com.tw/v1/opendata/"
 OA_TPEX = "https://www.tpex.org.tw/openapi/v1/"
@@ -199,7 +337,7 @@ SOURCES: list[Source] = [
     Source("taifex_fut_insti", "台指期法人", taifex_fut_insti, Rule(3, ("身份別",)), history=True),
     Source("fx", "匯率(期交所)", fx_taifex, Rule(1, max_row_change=0), history=True),
     Source("twse_foreign_hold", "外資持股(上市)", twse_foreign_hold,
-           Rule(800, ("證券代號",), {"全體外資及陸資持股比率": (0, 100)}), critical=False, lag=True),
+           Rule(800, ("證券代號",), {"全體外資及陸資持股比率": (0, 100)}), critical=False, history=True, lag=True),
     Source("twse_valuation", "本益比/殖利率(上市)", twse_valuation, Rule(800), critical=False),
     Source("tpex_valuation", "本益比/殖利率(上櫃)", tpex_valuation, Rule(400), critical=False),
     Source("twse_sbl", "借券賣出(上市)", twse_sbl, Rule(500), critical=False, lag=True),
@@ -210,6 +348,20 @@ SOURCES: list[Source] = [
     Source("twse_exright", "除權息預告", twse_exright, Rule(0, max_row_change=0), critical=False),
     Source("sp500", "標普 500", sp500, Rule(2, ("日期",), {"漲跌幅": (-25, 25)}, max_row_change=0), critical=False),
     Source("fomc", "FOMC 日程", fomc, Rule(4, max_row_change=0), critical=False),
+    Source("twse_margin", "融資融券(上市)", twse_margin, Rule(500), critical=False, history=True, lag=True),
+    Source("tpex_margin", "融資融券(上櫃)", tpex_margin, Rule(300), critical=False, history=True, lag=True),
+    Source("tpex_sbl", "借券賣出(上櫃)", tpex_sbl, Rule(300), critical=False, history=True, lag=True),
+    Source("tpex_foreign_hold", "外資持股(上櫃)", tpex_foreign_hold, Rule(300), critical=False, history=True, lag=True),
+    Source("twse_punish", "處置股(上市)", twse_punish, Rule(0, max_row_change=0), critical=False, history=True),
+    Source("twse_notice", "注意股(上市)", twse_notice, Rule(0, max_row_change=0), critical=False, history=True),
+    Source("tpex_disposal", "處置股(上櫃)", tpex_disposal, Rule(0, max_row_change=0), critical=False),
+    Source("tpex_attention", "注意股(上櫃)", tpex_attention, Rule(0, max_row_change=0), critical=False),
+    Source("twse_cmode", "全額交割(上市)", twse_cmode, Rule(0, max_row_change=0), critical=False),
+    Source("tpex_cmode", "全額交割/管理(上櫃)", tpex_cmode, Rule(0, max_row_change=0), critical=False),
+    Source("tdcc", "集保大戶(週)", tdcc, Rule(1000, max_row_change=0.3), critical=False),
+    Source("etf_nav", "ETF 淨值/折溢價", etf_nav, Rule(50, max_row_change=0.3), critical=False),
+    Source("mops_conf", "法說會", mops_conf, Rule(0, max_row_change=0), critical=False),
+    Source("tpex_exright", "除權息預告(上櫃)", tpex_exright, Rule(0, max_row_change=0), critical=False),
 ]
-# 待查來源（下一串補）：ETF 受益權單位數、ETF 費用率/規模、ETF 成分股與 MSCI 調整、法說會、上櫃借券/外資持股。
+# 待查來源：ETF 費用率/規模、ETF 成分股與 MSCI 調整（無免費結構化來源）。
 BY_NAME = {s.name: s for s in SOURCES}

@@ -80,8 +80,12 @@ def score(f: pd.DataFrame, cfg: dict) -> pd.Series:
     return s.round(1)
 
 
-def eligible(f: pd.DataFrame, flt: dict) -> pd.Series:
+def eligible(f: pd.DataFrame, flt: dict, excl: dict | None = None, risk: dict | None = None) -> pd.Series:
     ok = pd.Series(True, index=f.index)
+    if excl:
+        ok &= ~f.index.isin(list(excl))
+    if risk and "min_value20" in risk:
+        ok &= f["value20"] >= risk["min_value20"]
     if "min_value" in flt:
         ok &= f["value20"] >= flt["min_value"]
     if "min_price" in flt:
@@ -100,14 +104,18 @@ def details(row: pd.Series, keys) -> list[str]:
     return out
 
 
-def rank(p: Panel, cfg: dict, i: int = -1, rev=None) -> dict[str, pd.DataFrame]:
-    """回傳 {"stock": DataFrame(score+指標), "etf": ...}，已依分數排序（全部合格標的）。"""
+def rank(p: Panel, cfg: dict, i: int = -1, rev=None, risk: bool = True) -> dict[str, pd.DataFrame]:
+    """回傳 {"stock": DataFrame(score+指標), "etf": ...}，已依分數排序（全部合格標的）。
+    risk=True：排除處置／注意／全額交割，並套用 params/risk.json 成交值門檻（A7）。"""
+    from . import risk as R
     f = features(p, i, rev)
+    rc = R.cfg() if risk else {}
+    excl = R.excluded(p.dates[i % len(p.dates)], int(rc.get("notice_days", 1))) if risk else {}
     out = {}
     for kind, pick in (("stock", is_stock), ("etf", lambda c: is_etf(c) and not c.endswith("R"))):
         c = cfg[kind]
         sub = f[[pick(x) for x in f.index]]
-        sub = sub[eligible(sub, c.get("filters", {}))]
+        sub = sub[eligible(sub, c.get("filters", {}), excl, rc)]
         sub = sub.assign(score=score(sub, c)).dropna(subset=["score"])
         out[kind] = sub.sort_values("score", ascending=False)
     return out

@@ -1,7 +1,7 @@
 name: data-daily
-# 每交易日 16:30（台北）= 08:30 UTC，抓盤後資料＋異常防護
+# 每交易日 16:30（台北）= 08:30 UTC，抓盤後資料＋異常防護；18:00 補跑（只在當日 data_ok=False 時）
 on:
-  schedule: [{cron: "30 8 * * 1-5"}]
+  schedule: [{cron: "30 8 * * 1-5"}, {cron: "0 10 * * 1-5"}]
   workflow_dispatch:
     inputs:
       date: {description: "日期 YYYY-MM-DD（空白=今天）", required: false}
@@ -26,7 +26,14 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e backend
+      - name: 18:00 補跑判斷
+        id: gate
+        run: |
+          if [ "${{ github.event.schedule }}" = "0 10 * * 1-5" ]; then
+            python -m twalert.data.run --need-retry && echo "go=1" >> "$GITHUB_OUTPUT" || echo "go=0" >> "$GITHUB_OUTPUT"
+          else echo "go=1" >> "$GITHUB_OUTPUT"; fi
       - name: 抓取＋檢查
+        if: steps.gate.outputs.go == '1'
         env: {IN_DATE: "${{ inputs.date }}", IN_ONLY: "${{ inputs.only }}", IN_PING: "${{ inputs.ping }}"}
         run: |
           args=()
@@ -35,14 +42,14 @@ jobs:
           [ "$IN_PING" = "true" ] && args+=(--ping)
           python -m twalert.data.run "${args[@]}"
       - name: 短線名單＋模擬交易＋盤後摘要
-        if: always() && env.DATA_REPO_TOKEN != '' && inputs.only == ''
+        if: always() && steps.gate.outputs.go == '1' && env.DATA_REPO_TOKEN != '' && inputs.only == ''
         run: python -m twalert.signals.run
       - name: 短線建議價位
-        if: always() && env.DATA_REPO_TOKEN != '' && inputs.only == ''
+        if: always() && steps.gate.outputs.go == '1' && env.DATA_REPO_TOKEN != '' && inputs.only == ''
         continue-on-error: true
         run: python -m twalert.advice.run short
       - name: 存入私人資料 repo
-        if: always() && env.DATA_REPO_TOKEN != ''
+        if: always() && steps.gate.outputs.go == '1' && env.DATA_REPO_TOKEN != ''
         working-directory: data
         run: |
           git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"

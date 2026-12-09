@@ -8,18 +8,22 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from .. import history as H
-from ..config import FEE_RATE, TAX_ETF, TAX_STOCK
+from .. import costs as C
 from ..data import store
 
 BENCH = "0050"
 
 
-def buy_cost(amt: float) -> float:
-    return amt * FEE_RATE
+def buy_cost(amt: float, c: C.Costs | None = None) -> float:
+    c = c or C.Costs()
+    return c.fee(amt)
 
 
-def sell_cost(amt: float, is_etf: bool) -> float:
-    return amt * (FEE_RATE + (TAX_ETF if is_etf else TAX_STOCK))
+def sell_cost(amt: float, is_etf: bool, c: C.Costs | None = None, gross: bool = False) -> float:
+    if gross:
+        return 0.0
+    c = c or C.Costs()
+    return c.fee(amt) + amt * c.tax_rate(is_etf)
 
 
 @dataclass
@@ -39,8 +43,11 @@ class Book:
 
 
 def step(b: Book, ymd: str, px: dict[str, float], fsell: dict[str, int],
-         cands: list[dict], cfg: dict, bench_px: float | None = None) -> list[dict]:
-    """收盤後執行一天：先出場、再進場（皆以當日收盤價成交）。回傳當日事件。"""
+         cands: list[dict], cfg: dict, bench_px: float | None = None,
+         costs: C.Costs | None = None, gross: bool = False) -> list[dict]:
+    """收盤後執行一天：先出場、再進場（皆以當日收盤價成交，扣成本時另計滑價）。回傳當日事件。
+    gross=True：扣成本前（無手續費、稅、滑價），供報告對照。"""
+    costs = C.Costs(fee_discount=0.0) if gross else (costs or C.Costs())
     ev = []
     keep = []
     for p in b.positions:
@@ -63,8 +70,8 @@ def step(b: Book, ymd: str, px: dict[str, float], fsell: dict[str, int],
         if why is None:
             keep.append(p)
             continue
-        amt = c * p["qty"]
-        fee = sell_cost(amt, p["is_etf"])
+        amt = costs.sell_px(c) * p["qty"]
+        fee = sell_cost(amt, p["is_etf"], costs, gross)
         b.cash += amt - fee
         pnl = amt - fee - p["cost"]
         t = {**p, "sell_date": ymd, "sell_price": c, "pnl": round(pnl, 0),
@@ -79,13 +86,13 @@ def step(b: Book, ymd: str, px: dict[str, float], fsell: dict[str, int],
             break
         if c["code"] in held or c["score"] < cfg["entry_min_score"] or not c.get("close"):
             continue
-        price = c["close"]
-        budget = min(eq * cfg["max_weight"], b.cash / (1 + FEE_RATE))
+        price = costs.buy_px(c["close"])
+        budget = min(eq * cfg["max_weight"], b.cash / (1 + costs.fee_rate))
         qty = math.floor(budget / price)
         if qty <= 0:
             continue
         amt = price * qty
-        fee = buy_cost(amt)
+        fee = buy_cost(amt, costs)
         b.cash -= amt + fee
         p = {"code": c["code"], "name": c.get("name", ""), "qty": qty, "price": price, "last": price,
              "buy_date": ymd, "cost": round(amt + fee, 0), "is_etf": c["code"].startswith("00"),
@@ -138,7 +145,7 @@ def daily(ymd: str, lists: dict) -> dict:
     from ..signals import panel as P
     p = P.build(P.trading_days(ymd, 20))
     last = p["close"].iloc[-1].dropna().to_dict()
-    ev = step(b, ymd, last, foreign_sell_streak(p), lists["stocks"] + lists["etfs"], cfg, last.get(BENCH))
+    ev = step(b, ymd, last, foreign_sell_streak(p), lists["stocks"] + lists["etfs"], cfg, last.get(BENCH), C.load())
     H.write_json("paper/state.json", b.__dict__)
     s = stats(b, cfg["capital"])
     out = {"date": ymd, "cash": round(b.cash), "equity": b.curve[-1]["equity"], "stats": s,

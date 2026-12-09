@@ -37,8 +37,9 @@ def update(today: date) -> None:
     root = store.root() / "factor" / "panel"
     root.mkdir(parents=True, exist_ok=True)
     # 從面板最後一天的隔天補到今天（漏跑幾天也會補上，最多 15 個平日）
-    files = sorted(root.glob("daily_*.parquet"))
-    last = pd.read_parquet(files[-1], columns=["date"])["date"].max().date() if files else today
+    # 當年度新資料按月切檔（daily_<年>m<月>.parquet），避免每天整檔重寫 7MB 讓 repo 膨脹
+    files = sorted(root.glob(f"daily_{today.year - 1}*.parquet")) + sorted(root.glob(f"daily_{today.year}*.parquet"))
+    last = max((pd.read_parquet(f, columns=["date"])["date"].max().date() for f in files), default=today)
     d, k = min(last + pd.Timedelta(days=1).to_pytimedelta(), today), 0
     while d <= today and k < 15:
         if d.weekday() < 5:
@@ -50,7 +51,7 @@ def update(today: date) -> None:
                 df = df[df["code"].map(F.keep_code)]
                 for c in ("ret", "fhold"):
                     df[c] = df[c].astype("float32")
-                _append(root / f"daily_{d.year}.parquet", df, ["date", "code"])
+                _append(root / f"daily_{d.year}m{d.month:02d}.parquet", df, ["date", "code"])
                 print(f"{d} 日資料 {len(df)} 檔，缺 {miss or '無'}")
         d += pd.Timedelta(days=1).to_pytimedelta()
     if 11 <= today.day <= 16:

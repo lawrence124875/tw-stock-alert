@@ -1,0 +1,24 @@
+name: notify-failure
+# 任何 workflow 失敗 → Telegram（集中處理，等同各 job 的 if: failure()）
+on:
+  workflow_run:
+    types: [completed]
+    workflows: [backtest, ci, adopt-params, app-build, data-backfill, factor-backtest, factor-data, data-daily,
+                firebase-setup, long-list, intraday, factor-live, strategy-weekly, weekly-health, premarket,
+                valuation-backfill, keepalive, us-etf, market-daily, themes-check, weekly-report]
+jobs:
+  tg:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          T: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          C: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NAME: ${{ github.event.workflow_run.name }}
+          BR: ${{ github.event.workflow_run.head_branch }}
+          URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          [ -n "$T" ] || exit 0
+          curl -s -X POST "https://api.telegram.org/bot$T/sendMessage" --data-urlencode "chat_id=$C" \
+            --data-urlencode "text=❌ 排程失敗：$NAME（$BR）
+          $URL" > /dev/null

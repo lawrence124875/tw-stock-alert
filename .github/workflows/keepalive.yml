@@ -1,0 +1,22 @@
+name: keepalive
+# 每月 1 日保活提交：公開 repo 60 天沒活動，GitHub 會停用排程
+on:
+  schedule: [{cron: "0 1 1 * *"}]
+  workflow_dispatch:
+permissions: {contents: write, actions: write}
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 提交保活紀錄
+        run: |
+          date -u +%FT%TZ > docs/keepalive.txt
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add docs/keepalive.txt && git commit -qm "keepalive $(date -u +%F)" && git push -q || echo "無變更"
+      - name: 確保所有排程啟用
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" --jq '.workflows[]|select(.state=="disabled_inactivity")|.id'); do
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$id/enable" && echo "已重新啟用 $id"
+          done

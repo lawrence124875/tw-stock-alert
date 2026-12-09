@@ -86,6 +86,14 @@ def twse_foreign_hold(d):  # 外資持股比率（上市）
     return _twse("fund/MI_QFIIS", d, selectType="ALLBUT0999")
 
 
+def twse_valuation(d):  # 上市個股本益比、殖利率、股價淨值比（長線估值百分位）
+    return _twse("afterTrading/BWIBBU_d", d, selectType="ALL")
+
+
+def tpex_valuation(d):  # 上櫃個股本益比、殖利率、股價淨值比
+    return _tpex("afterTrading/peQryDate", d)
+
+
 def twse_sbl(d):  # 融券借券賣出餘額（上市）
     return _twse("marginTrading/TWT93U", d)
 
@@ -192,6 +200,8 @@ SOURCES: list[Source] = [
     Source("fx", "匯率(期交所)", fx_taifex, Rule(1, max_row_change=0), history=True),
     Source("twse_foreign_hold", "外資持股(上市)", twse_foreign_hold,
            Rule(800, ("證券代號",), {"全體外資及陸資持股比率": (0, 100)}), critical=False, lag=True),
+    Source("twse_valuation", "本益比/殖利率(上市)", twse_valuation, Rule(800), critical=False),
+    Source("tpex_valuation", "本益比/殖利率(上櫃)", tpex_valuation, Rule(400), critical=False),
     Source("twse_sbl", "借券賣出(上市)", twse_sbl, Rule(500), critical=False, lag=True),
     Source("twse_revenue", "月營收(上市)", twse_revenue, Rule(800, ("公司代號",), max_row_change=0.3), critical=False),
     Source("tpex_revenue", "月營收(上櫃)", tpex_revenue, Rule(500, max_row_change=0.3), critical=False),

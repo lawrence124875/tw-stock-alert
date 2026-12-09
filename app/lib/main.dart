@@ -3,7 +3,9 @@ import 'dart:io' show Platform;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'advice.dart';
 import 'data.dart';
+import 'pages/advice_settings_page.dart';
 import 'pages/backtest_page.dart';
 import 'pages/home_page.dart';
 import 'pages/intraday_page.dart';
@@ -13,6 +15,7 @@ import 'pages/paper_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadAdvicePrefs();
   try {
     await initFirebase(Platform.isIOS);
     // Android 用 FCM 推播；iPhone（免費 Apple ID 側載）無推播，改看 Telegram
@@ -66,7 +69,13 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(titles[i])),
+        appBar: AppBar(title: Text(titles[i]), actions: [
+          IconButton(
+            tooltip: '建議價位設定',
+            icon: const Icon(Icons.tune),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdviceSettingsPage())),
+          ),
+        ]),
         body: SafeArea(
             child: switch (i) {
           0 => HomePage(go: go),

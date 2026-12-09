@@ -1,0 +1,39 @@
+name: valuation-backfill
+# 長線估值資料回補：本益比／殖利率／股價淨值比，每月只抓最後一個交易日（上市＋上櫃）
+on:
+  workflow_dispatch:
+    inputs:
+      start: {description: "起（YYYY-MM）", required: true, default: "2015-01"}
+      end: {description: "迄（YYYY-MM）", required: true, default: "2026-11"}
+      then_long: {description: "回補後跑長線建議與回測", type: boolean, default: true}
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: lawrence124875/tw-stock-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - name: 回補
+        env: {IN_S: "${{ inputs.start }}", IN_E: "${{ inputs.end }}"}
+        run: python -m twalert.advice.valuation --backfill "$IN_S" "$IN_E"
+      - name: 長線建議＋回測
+        if: inputs.then_long
+        continue-on-error: true
+        run: python -m twalert.advice.run long
+      - name: 存入私人資料 repo
+        if: always()
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          for d in raw advice; do [ ! -d "$d" ] || git add -A "$d"; done; git commit -qm "valuation-backfill $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"

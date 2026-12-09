@@ -102,7 +102,8 @@ def parse_insti(rows: list[dict], code_key: str) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=["code", "fnet", "tnet"])
     f = list(rows[0].keys())
-    fk = pick(f, "外", any_of=("買賣超", "淨買"), exclude=("自營",))
+    # 2017/12 後欄名為「外陸資買賣超股數(不含外資自營商)」，含「自營」字樣，要優先比對
+    fk = pick(f, "不含外資自營商", any_of=("買賣超", "淨買")) or pick(f, "外", any_of=("買賣超", "淨買"), exclude=("自營",))
     tk = pick(f, "投信", any_of=("買賣超", "淨買"))
     return pd.DataFrame([(str(r.get(code_key, "")).strip(), num(r.get(fk)), num(r.get(tk))) for r in rows],
                         columns=["code", "fnet", "tnet"])
@@ -201,6 +202,32 @@ def run_daily(start: date, end: date, out: Path) -> int:
     for m in missing[:50]:
         print("  缺", m)
     return n
+
+
+def run_insti(year: int, src: Path, out: Path) -> int:
+    """只重抓法人買賣超，覆寫既有日面板的 fnet/tnet（修正欄位比對用）。"""
+    df = pd.read_parquet(src)
+    miss = 0
+    for d in sorted(df["date"].unique()):
+        d = pd.Timestamp(d).date()
+        parts = []
+        for fn, key in ((lambda: _twse("fund/T86", d, selectType="ALLBUT0999"), "證券代號"),
+                        (lambda: _tpex("insti/dailyTrade", d, type="Daily", sect="EW"), "代號")):
+            try:
+                parts.append(parse_insti(_try(fn) or [], key))
+            except Exception:  # noqa: BLE001
+                miss += 1
+        if not parts:
+            continue
+        ins = pd.concat(parts).drop_duplicates("code").set_index("code")
+        m = df["date"] == pd.Timestamp(d)
+        for c in ("fnet", "tnet"):
+            df.loc[m, c] = df.loc[m, "code"].map(ins[c]).values
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(out, index=False)
+    nz = float((df["fnet"].fillna(0) != 0).mean())
+    print(f"{year} 法人重抓 {df['date'].nunique()} 日，缺 {miss}，外資非零比例 {nz:.2f}")
+    return int(df["date"].nunique())
 
 
 # ---------- 月營收（MOPS 靜態檔） ----------
@@ -347,7 +374,8 @@ def run_exright(year: int, out: Path) -> int:
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["daily", "revenue", "fin", "exright"])
+    ap.add_argument("kind", choices=["daily", "insti", "revenue", "fin", "exright"])
+    ap.add_argument("--src", help="insti：既有日面板路徑")
     ap.add_argument("--year", type=int, required=True)
     ap.add_argument("--start")
     ap.add_argument("--end")
@@ -361,6 +389,8 @@ def main(argv=None):
         n = run_daily(s, e, out / f"daily_{a.year}.parquet")
     elif a.kind == "revenue":
         n = run_revenue(a.year, out / f"revenue_{a.year}.parquet", today)
+    elif a.kind == "insti":
+        n = run_insti(a.year, Path(a.src), out / f"daily_{a.year}.parquet")
     elif a.kind == "exright":
         n = run_exright(a.year, out / f"exright_{a.year}.parquet")
     else:

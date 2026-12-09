@@ -1,25 +1,37 @@
 name: factor-probe
-# 暫時：測試歷史資料端點可否從 Actions 存取（完成後刪）
+# 暫時：檢查歷史資料欄位格式（完成後刪）
 on:
   push: {branches: [claude/project-thread-hfaoxz], paths: [.github/workflows/factor-probe.yml]}
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          UA="Mozilla/5.0"
-          p(){ echo "=== $1"; curl -sS -m 40 -A "$UA" "${@:2}" -o /tmp/o -w "HTTP %{http_code} %{size_download}B\n"; iconv -f big5 -t utf-8 -c /tmp/o 2>/dev/null | head -c 600 | tr '\n' ' '; echo; sleep 3; }
-          p twse_price "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20160104&type=ALLBUT0999&response=json"
-          p twse_t86 "https://www.twse.com.tw/rwd/zh/fund/T86?date=20160104&selectType=ALLBUT0999&response=json"
-          p twse_qfii "https://www.twse.com.tw/rwd/zh/fund/MI_QFIIS?date=20160104&selectType=ALLBUT0999&response=json"
-          p tpex_price "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2016/01/04&response=json"
-          p tpex_insti "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?date=2016/01/04&type=Daily&sect=EW&response=json"
-          p tpex_qfii1 "https://www.tpex.org.tw/www/zh-tw/insti/qfiiStat?date=2016/01/04&response=json"
-          p tpex_qfii2 "https://www.tpex.org.tw/www/zh-tw/insti/qfii?date=2016/01/04&response=json"
-          p tpex_qfii3 "https://www.tpex.org.tw/web/stock/3insti/qfii/qfii_result.php?l=zh-tw&d=105/01/04&o=json"
-          p mops_rev_sii "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_105_1_0.html"
-          p mops_rev_otc "https://mopsov.twse.com.tw/nas/t21/otc/t21sc03_105_1_0.html"
-          p mops_is "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04" -d "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=sii&year=105&season=01"
-          p mops_bs "https://mopsov.twse.com.tw/mops/web/ajax_t163sb05" -d "encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y&TYPEK=otc&year=105&season=01"
-          p mops_new "https://mops.twse.com.tw/mops/"
-          p twse_delist "https://www.twse.com.tw/rwd/zh/company/suspendListing?response=json"
+      - run: pip -q install pandas lxml requests
+      - shell: python
+        run: |
+          import requests, time, io, json, pandas as pd
+          H={"User-Agent":"Mozilla/5.0"}
+          def j(u):
+              time.sleep(3); return requests.get(u,headers=H,timeout=40).json()
+          for u in ["https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20160104&type=ALLBUT0999&response=json",
+                    "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2016/01/04&response=json",
+                    "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2025/07/01&response=json",
+                    "https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade?date=2016/01/04&type=Daily&sect=EW&response=json",
+                    "https://www.twse.com.tw/rwd/zh/fund/T86?date=20180104&selectType=ALLBUT0999&response=json",
+                    "https://www.tpex.org.tw/www/zh-tw/insti/qfii?date=2016/01/04&response=json"]:
+              d=j(u); ts=d.get("tables") or [d]
+              for t in ts:
+                  if t.get("fields"):
+                      print("==",u[-60:],t.get("title"),len(t.get("data") or []),t.get("totalCount")); print(t["fields"]); print((t.get("data") or [])[:2])
+          for u in ["https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_105_1_0.html","https://mopsov.twse.com.tw/nas/t21/otc/t21sc03_105_1_1.html"]:
+              time.sleep(4); r=requests.get(u,headers=H,timeout=40); r.encoding="big5"
+              ts=pd.read_html(io.StringIO(r.text)); big=[t for t in ts if t.shape[0]>3 and t.shape[1]>=10]
+              print("== rev",u[-25:],len(ts),len(big)); print(big[0].columns.tolist()); print(big[0].head(3).to_string())
+          for typ,tb in [("sii","04"),("sii","05"),("otc","04")]:
+              time.sleep(5)
+              r=requests.post(f"https://mopsov.twse.com.tw/mops/web/ajax_t163sb{tb}",headers=H,timeout=60,
+                 data=dict(encodeURIComponent=1,step=1,firstin=1,off=1,isQuery="Y",TYPEK=typ,year=105,season="04"))
+              r.encoding="utf-8"; ts=pd.read_html(io.StringIO(r.text))
+              print("== fin",typ,tb,len(ts))
+              for t in ts:
+                  if t.shape[0]>2: print(t.shape, [str(c) for c in t.columns][:40])

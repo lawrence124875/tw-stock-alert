@@ -44,12 +44,20 @@ def clean_ret(close: pd.DataFrame, ret: pd.DataFrame, limit: float = 0.105) -> p
     return r.where(close.notna(), 0.0).fillna(0.0)
 
 
-def build(daily: pd.DataFrame, revenue: pd.DataFrame | None = None, fin: pd.DataFrame | None = None) -> Panel:
+def build(daily: pd.DataFrame, revenue: pd.DataFrame | None = None, fin: pd.DataFrame | None = None,
+          exright: pd.DataFrame | None = None) -> Panel:
     d = daily.drop_duplicates(["date", "code"], keep="last")
     pv = lambda c: d.pivot(index="date", columns="code", values=c).sort_index()  # noqa: E731
     close = pv("close").astype("float64")
     close = close.where(close > 0)
-    ret = clean_ret(close, pv("ret").astype("float64").reindex_like(close))
+    ret0 = pv("ret").astype("float64").reindex_like(close)
+    if exright is not None and len(exright):
+        # 除權息日：報酬改以除權息參考價計算（含股利）
+        ex = exright.drop_duplicates(["date", "code"], keep="last")
+        ex = ex[ex["code"].isin(close.columns) & ex["date"].isin(close.index)]
+        ref = ex.pivot(index="date", columns="code", values="ref").reindex_like(close)
+        ret0 = (close / ref - 1).where(ref.notna(), ret0)
+    ret = clean_ret(close, ret0)
     listed = close.notna().cummax()
     adj = (1 + ret).cumprod().where(listed)
     value = pv("value").reindex_like(close).where(close.notna(), 0.0).where(listed)
@@ -65,7 +73,7 @@ def load(root: Path) -> Panel:
     p = root / "factor" / "panel"
     rd = lambda pat: pd.concat([pd.read_parquet(x) for x in sorted(p.glob(pat))], ignore_index=True) \
         if list(p.glob(pat)) else None  # noqa: E731
-    return build(rd("daily_*.parquet"), rd("revenue_*.parquet"), rd("fin_*.parquet"))
+    return build(rd("daily_*.parquet"), rd("revenue_*.parquet"), rd("fin_*.parquet"), rd("exright_*.parquet"))
 
 
 # ---------- 公布日對齊 ----------

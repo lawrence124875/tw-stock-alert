@@ -18,7 +18,7 @@ def to_num(v) -> float | None:
         return None
     if isinstance(v, (int, float)):
         return float(v)
-    s = str(v).replace(",", "").replace("+", "").strip()
+    s = str(v).replace(",", "").replace("+", "").replace("%", "").strip()
     if s in ("", "-", "--", "N/A", "X"):
         return None
     try:

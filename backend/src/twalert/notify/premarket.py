@@ -63,9 +63,28 @@ def events(today: date) -> dict:
         if today <= dd <= today + timedelta(days=14):
             ex.append({"date": str(dd), "code": str(r.get("股票代號", "")).strip(), "name": str(r.get("名稱", "")).strip(),
                        "type": r.get("除權息"), "cash": to_num(r.get("現金股利"))})
+    import re
+    from ..signals.risk import _code
+    _, rows = H.latest("tpex_exright", ymd)  # 上櫃除權息預告（欄名不固定：找日期格式欄位）
+    for r in rows:
+        for k, v in r.items():
+            m = re.fullmatch(r"(\d{3})(\d{2})(\d{2})|(\d{2,3})/(\d{1,2})/(\d{1,2})", str(v).strip())
+            if m and ("除" in k or "Date" in k):
+                g = [x for x in m.groups() if x]
+                dd = date(int(g[0]) + 1911, int(g[1]), int(g[2]))
+                if today <= dd <= today + timedelta(days=14):
+                    name = next((str(r[x]).strip() for x in r if "名稱" in x or "Name" in x), "")
+                    ex.append({"date": str(dd), "code": _code(r), "name": name, "type": "除權息（上櫃）", "cash": None})
+                break
     _, fomc = H.latest("fomc", ymd)
     nxt = sorted(r["日期"] for r in fomc if r.get("日期", "") >= str(today))[:3]
-    return {"exright": sorted(ex, key=lambda x: x["date"]), "fomc_next": nxt}
+    _, conf = H.latest("mops_conf", ymd)
+    cf = sorted([{"date": r["日期"], "code": r["代號"], "name": r["名稱"]} for r in conf
+                 if str(today) <= r.get("日期", "") <= str(today + timedelta(days=14))], key=lambda x: x["date"])
+    due = date(today.year, today.month, 10) if today.day <= 10 else \
+        date(today.year + (today.month == 12), today.month % 12 + 1, 10)
+    return {"exright": sorted(ex, key=lambda x: x["date"]), "fomc_next": nxt, "conf": cf[:200],
+            "revenue_due": str(due)}
 
 
 def main(argv=None) -> int:
@@ -93,6 +112,11 @@ def main(argv=None) -> int:
     ex_today = [e for e in ev["exright"] if e["date"] == str(today)]
     if ex_today:
         L.append("【今日除權息】" + "、".join(f"{e['code']}{e['name']}" + ("★" if e["code"] in held else "") for e in ex_today[:10]))
+    cf = [e for e in ev.get("conf", []) if e["date"] == str(today) and e["code"] in held]
+    if cf:
+        L.append("【今日法說會】" + "、".join(f"{e['code']}{e['name']}" for e in cf))
+    if ev.get("revenue_due") and 0 <= (date.fromisoformat(ev["revenue_due"]) - today).days <= 2:
+        L.append(f"【月營收】{ev['revenue_due']} 前公布，留意名單個股營收年增")
     if ev["fomc_next"] and ev["fomc_next"][0] <= str(today + timedelta(days=2)):
         L.append(f"【FOMC】{ev['fomc_next'][0]} 公布利率決議，留意波動")
     if a.dry:

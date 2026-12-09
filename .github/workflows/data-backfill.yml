@@ -1,16 +1,43 @@
 name: data-backfill
-# 手動回補歷史（股價、法人、期貨、匯率）；單次建議 ≤ 1 年（約 75 分鐘）
+# 手動回補歷史（股價、法人、期貨、匯率、外資持股）。
+# 填 years（如 2016-2025）→ 每年一台機器平行；或填 start/end 跑單段（建議 ≤ 1 年）。
 on:
   workflow_dispatch:
     inputs:
-      start: {description: "起 YYYY-MM-DD", required: true}
-      end: {description: "迄 YYYY-MM-DD", required: true}
+      years: {description: "年份區間，如 2016-2025（優先於 start/end）", required: false}
+      start: {description: "起 YYYY-MM-DD", required: false}
+      end: {description: "迄 YYYY-MM-DD", required: false}
       only: {description: "只跑這些來源（逗號分隔，空白=全部可回補來源）", required: false}
-concurrency: {group: data-repo, cancel-in-progress: false}
+      parallel: {description: "同時幾台機器", required: false, default: "4"}
+concurrency: {group: data-backfill, cancel-in-progress: false}
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: {m: "${{ steps.p.outputs.m }}"}
+    steps:
+      - id: p
+        env: {Y: "${{ inputs.years }}", S: "${{ inputs.start }}", E: "${{ inputs.end }}"}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          y, s, e = os.environ["Y"].strip(), os.environ["S"].strip(), os.environ["E"].strip()
+          if y:
+              a, b = (int(x) for x in (y.split("-") + [y])[:2])
+              m = [{"s": f"{k}-01-01", "e": f"{k}-12-31"} for k in range(b, a - 1, -1)]
+          elif s and e:
+              m = [{"s": s, "e": e}]
+          else:
+              raise SystemExit("::error::請填 years 或 start/end")
+          print("m=" + json.dumps(m))
+          PY
   backfill:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel || '4') }}
+      matrix: {r: "${{ fromJSON(needs.plan.outputs.m) }}"}
     env:
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
       DATA_DIR: ${{ github.workspace }}/data
@@ -23,14 +50,14 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e backend
-      - env: {IN_S: "${{ inputs.start }}", IN_E: "${{ inputs.end }}", IN_ONLY: "${{ inputs.only }}"}
+      - env: {IN_S: "${{ matrix.r.s }}", IN_E: "${{ matrix.r.e }}", IN_ONLY: "${{ inputs.only }}"}
         run: |
           args=(--backfill "$IN_S" "$IN_E")
           [ -n "$IN_ONLY" ] && args+=(--only "$IN_ONLY")
-          python -m twalert.data.run "${args[@]}"
+          python -m twalert.data.run "${args[@]}" | tail -n 40
       - name: 存入私人資料 repo
         if: always()
         working-directory: data
         run: |
           git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
-          git add -A raw && git commit -qm "backfill ${{ inputs.start }}~${{ inputs.end }}" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"
+          git add -A raw && git commit -qm "backfill ${{ matrix.r.s }}~${{ matrix.r.e }}" && { for i in 1 2 3 4 5 6; do git pull -q --rebase && git push -q && break; sleep $((i*15)); done; } || echo "無變更"

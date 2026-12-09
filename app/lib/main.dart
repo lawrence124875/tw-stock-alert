@@ -11,10 +11,10 @@ import 'data.dart';
 import 'pages/advice_settings_page.dart';
 import 'pages/backtest_page.dart';
 import 'pages/home_page.dart';
-import 'pages/intraday_page.dart';
+import 'pages/explore_page.dart';
 import 'pages/lists_page.dart';
 import 'pages/notify_page.dart';
-import 'pages/paper_page.dart';
+import 'pages/report_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,7 +73,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   int i = 0;
-  static const titles = [appName, '觀察名單', '盤中監控', '模擬交易', '回測報表', '通知紀錄'];
+  static const titles = [appName, '觀察名單', '探索', '成績單', '回測報表', '通知紀錄'];
 
   void go(int v) => setState(() => i = v);
 
@@ -93,8 +93,8 @@ class _HomeState extends State<Home> {
               child: switch (i) {
           0 => HomePage(go: go),
           1 => const ListsPage(),
-          2 => const IntradayPage(),
-          3 => const PaperPage(),
+          2 => const ExplorePage(),
+          3 => const ReportPage(),
           4 => const BacktestPage(),
           _ => const NotifyPage(),
         }),
@@ -106,8 +106,8 @@ class _HomeState extends State<Home> {
           destinations: const [
             NavigationDestination(icon: Icon(Icons.radar), label: '今日'),
             NavigationDestination(icon: Icon(Icons.list_alt), label: '名單'),
-            NavigationDestination(icon: Icon(Icons.show_chart), label: '盤中'),
-            NavigationDestination(icon: Icon(Icons.account_balance_wallet), label: '模擬'),
+            NavigationDestination(icon: Icon(Icons.travel_explore), label: '探索'),
+            NavigationDestination(icon: Icon(Icons.emoji_events), label: '成績單'),
             NavigationDestination(icon: Icon(Icons.analytics), label: '回測'),
             NavigationDestination(icon: Icon(Icons.notifications), label: '通知'),
           ],

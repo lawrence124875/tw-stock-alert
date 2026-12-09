@@ -4,6 +4,7 @@ import '../data.dart';
 import '../widgets/advice_view.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/help.dart';
 
 class StockPage extends StatefulWidget {
   final Map<String, dynamic> item;
@@ -27,40 +28,85 @@ class _StockPageState extends State<StockPage> {
   Widget build(BuildContext context) {
     final det = (x['details'] as List? ?? []).cast<String>();
     final notes = (x['notes'] as List? ?? []).cast<String>();
-    return Scaffold(
-      appBar: AppBar(title: Text('${x['code']} ${x['name']}')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => buyDialog(context, x),
-        icon: const Icon(Icons.add_shopping_cart),
-        label: const Text('模擬買進'),
+    final themes = (x['themes'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final head = [
+      ListTile(
+        leading: x['score'] == null ? null : ScoreBadge(numOf(x['score'])!),
+        title: Text('收盤 ${x['close'] ?? '-'}'),
+        subtitle: Text([x['industry'], x['market']].where((e) => e != null && '$e'.isNotEmpty).join('・')),
+        trailing: const Help('分數'),
       ),
-      body: ListView(padding: const EdgeInsets.only(bottom: 90), children: [
-        ListTile(
-          leading: x['score'] == null ? null : ScoreBadge(numOf(x['score'])!),
-          title: Text('收盤 ${x['close'] ?? '-'}'),
-          subtitle: Text([x['industry'], x['market']].where((e) => e != null && '$e'.isNotEmpty).join('・')),
+      if (themes.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            for (final t in themes)
+              Chip(
+                visualDensity: VisualDensity.compact,
+                label: Text('${t['theme']}・${t['role']}${t['early'] == true ? '・早期題材' : ''}', style: const TextStyle(fontSize: 12)),
+              ),
+            const Help('題材'),
+          ]),
         ),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: RangeBar(value: range, onChanged: (r) => setState(() => range = r))),
-        const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('雙指縮放、左右滑動、長按看數值', style: TextStyle(fontSize: 12, color: Colors.grey))),
-        section('K 線'),
-        FutureBuilder<List<Candle>>(
-          future: candles,
-          builder: (_, s) => s.hasData ? KLineChart(data: s.data!, range: range) : const SizedBox(height: 280, child: Center(child: CircularProgressIndicator())),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: RangeBar(value: range, onChanged: (r) => setState(() => range = r))),
+    ];
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('${x['code']} ${x['name']}'),
+          bottom: const TabBar(tabs: [Tab(text: '走勢'), Tab(text: '籌碼')]),
         ),
-        section('外資／投信買賣超'),
-        StreamBuilder<Map<String, dynamic>?>(
-          stream: watchDoc('stock', '${x['code']}'),
-          builder: (_, s) => FlowChart(data: parseFlows(s.data?['flows']), range: range),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () => buyDialog(context, x),
+          icon: const Icon(Icons.add_shopping_cart),
+          label: const Text('模擬買進'),
         ),
-        if (det.isNotEmpty) section('指標明細'),
-        for (final d in det) ListTile(dense: true, leading: const Icon(Icons.check_circle_outline, size: 18), title: Text(d)),
-        for (final n in notes) ListTile(dense: true, leading: const Icon(Icons.warning_amber, color: Colors.orange, size: 18), title: Text(n)),
-        AdvicePanel(code: '${x['code']}'),
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('僅供研究參考，非投資建議。App 不會下單。', style: TextStyle(fontSize: 12, color: Colors.grey)),
-        ),
-      ]),
+        body: TabBarView(children: [
+          ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+            ...head,
+            const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('雙指縮放、左右滑動、長按看數值', style: TextStyle(fontSize: 12, color: Colors.grey))),
+            section('K 線'),
+            FutureBuilder<List<Candle>>(
+              future: candles,
+              builder: (_, s) => s.hasData ? KLineChart(data: s.data!, range: range) : const SizedBox(height: 280, child: Center(child: CircularProgressIndicator())),
+            ),
+            if (det.isNotEmpty) section('指標明細'),
+            for (final d in det) ListTile(dense: true, leading: const Icon(Icons.check_circle_outline, size: 18), title: Text(d)),
+            for (final n in notes) ListTile(dense: true, leading: const Icon(Icons.warning_amber, color: Colors.orange, size: 18), title: Text(n)),
+            AdvicePanel(code: '${x['code']}'),
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('僅供研究參考，非投資建議。App 不會下單。', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            ),
+          ]),
+          StreamBuilder<Map<String, dynamic>?>(
+            stream: watchDoc('stock', '${x['code']}'),
+            builder: (_, s) {
+              final flows = s.data?['flows'] as List?;
+              return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+                ...head,
+                if (x['fcost'] != null || (x['features'] as Map?)?['fcost'] != null)
+                  ListTile(
+                    dense: true,
+                    title: labelHelp('外資成本約 ${x['fcost'] ?? (x['features'] as Map)['fcost']}', term: '外資成本'),
+                    subtitle: Text('現價距成本 ${pct(x['fcost_gap'] ?? (x['features'] as Map?)?['fcost_gap'])}'),
+                  ),
+                section('外資／投信買賣超'),
+                FlowChart(data: parseFlows(flows), range: range),
+                ListTile(dense: true, title: labelHelp('融資餘額（張）', term: '融資')),
+                SimpleLine(data: parseSeries(flows, 'm'), name: '融資', unit: '張', range: range),
+                ListTile(dense: true, title: labelHelp('借券賣出餘額（張）', term: '借券賣出')),
+                SimpleLine(data: parseSeries(flows, 's'), name: '借券', unit: '張', range: range),
+                ListTile(dense: true, title: labelHelp('400 張以上大戶持股（%）', term: '大戶持股')),
+                SimpleLine(data: parseSeries(s.data?['big'] as List?, 'v'), name: '大戶', unit: '%', range: range),
+                if (s.data == null)
+                  const Padding(padding: EdgeInsets.all(16), child: Text('這檔不在名單或持股內，籌碼歷史只提供名單標的', style: TextStyle(color: Colors.grey))),
+              ]);
+            },
+          ),
+        ]),
+      ),
     );
   }
 }

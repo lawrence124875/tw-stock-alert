@@ -1,7 +1,8 @@
 """模組4：個股／ETF 訊號回測（用私人 repo 歷史原始檔，與每日評分同一套公式）。
-・每個交易日收盤評分 → 分數 ≥ 門檻的名單為訊號，算 5／20 日後報酬（扣手續費與證交稅）、勝率、平均報酬
+・每個交易日收盤評分 → 分數 ≥ 門檻的名單為訊號，算 5／20 日後報酬（扣成本前、扣成本後：手續費含折扣、證交稅、滑價）、勝率、平均報酬
 ・依模擬交易規則（params/paper.json）跑整段資金曲線，算總報酬、年化、最大回撤，並與 0050 買進持有比較
 ・前段（70%）找條件、後段（30%）驗證；3／5／10 年分段（受限於已回補的資料長度）
+・walk-forward（params/backtest.json 的 walk_forward）：每段用前 train_years 年挑門檻，下一段 test_years 年樣本外驗證
 ・依分數級距統計歷史勝率，對今日名單產生建議進場價、停損價、停利價
 結果只寫私人 repo backtest/signals.* 與 Firestore twsa_backtest（App 報表）。
 python -m twalert.backtest.signals_bt [--end YYYYMMDD]"""
@@ -13,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from .. import history as H
-from ..config import FEE_RATE, TAX_ETF, TAX_STOCK
+from .. import costs as C
 from ..data import store
 from ..paper.engine import BENCH, Book, foreign_sell_streak, stats, step
 from ..signals import panel as P
@@ -37,7 +38,10 @@ def daily_scores(p: P.Panel, cfg: dict, top: int = 30, start: int = WARMUP) -> d
     return out
 
 
-def fwd_returns(p: P.Panel, sigs: dict[int, list[dict]], thr: float, horizons=(5, 20)) -> pd.DataFrame:
+def fwd_returns(p: P.Panel, sigs: dict[int, list[dict]], thr: float, horizons=(5, 20),
+                costs: C.Costs | None = None) -> pd.DataFrame:
+    """r{h}＝扣成本後％、g{h}＝扣成本前％（收盤進、h 日後收盤出）。"""
+    costs = costs or C.Costs()
     close = p["close"]
     rows = []
     n = len(p.dates)
@@ -46,19 +50,18 @@ def fwd_returns(p: P.Panel, sigs: dict[int, list[dict]], thr: float, horizons=(5
             if s["score"] < thr:
                 continue
             r = {"i": i, "d": p.dates[i], "code": s["code"], "kind": s["kind"], "score": s["score"]}
-            tax = TAX_ETF if s["kind"] == "etf" else TAX_STOCK
             for h in horizons:
                 if i + h < n and pd.notna(px := close.iloc[i + h].get(s["code"])):
-                    gross = px / s["close"]
-                    r[f"r{h}"] = (gross * (1 - FEE_RATE - tax) / (1 + FEE_RATE) - 1) * 100
+                    r[f"g{h}"] = (px / s["close"] - 1) * 100
+                    r[f"r{h}"] = costs.net_ret(s["close"], px, s["kind"] == "etf") * 100
                     win = close[s["code"]].iloc[i: i + h + 1]
                     r[f"dd{h}"] = (win.min() / s["close"] - 1) * 100
             rows.append(r)
     return pd.DataFrame(rows)
 
 
-def agg(df: pd.DataFrame, h: int) -> dict:
-    col = f"r{h}"
+def agg(df: pd.DataFrame, h: int, gross: bool = False) -> dict:
+    col = f"{'g' if gross else 'r'}{h}"
     if df.empty or col not in df:
         return {"n": 0}
     x = df[col].dropna()
@@ -69,7 +72,8 @@ def agg(df: pd.DataFrame, h: int) -> dict:
             "avg_dd": round(float(df[f"dd{h}"].dropna().mean()), 2)}
 
 
-def simulate(p: P.Panel, sigs: dict[int, list[dict]], pcfg: dict, i0: int, i1: int) -> Book:
+def simulate(p: P.Panel, sigs: dict[int, list[dict]], pcfg: dict, i0: int, i1: int,
+             costs: C.Costs | None = None, gross: bool = False) -> Book:
     b = Book(cash=float(pcfg["capital"]))
     close, fnet = p["close"], p["fnet"]
     for i in range(i0, i1):
@@ -79,8 +83,40 @@ def simulate(p: P.Panel, sigs: dict[int, list[dict]], pcfg: dict, i0: int, i1: i
             from ..signals.score import _streak
             win = fnet.iloc[max(0, i - 19): i + 1][[x["code"] for x in b.positions if x["code"] in fnet]]
             fs = _streak(win.fillna(0) < 0).to_dict() if not win.empty else {}
-        step(b, p.dates[i], px, fs, sigs.get(i, []), pcfg, px.get(BENCH))
+        step(b, p.dates[i], px, fs, sigs.get(i, []), pcfg, px.get(BENCH), costs, gross)
     return b
+
+
+def walk_forward(p: P.Panel, sigs: dict[int, list[dict]], fr: pd.DataFrame, pcfg: dict, wf: dict,
+                 costs: C.Costs) -> dict:
+    """滾動樣本外：每段以前 train_years 年（扣成本後 h 日平均報酬）從 thresholds 挑門檻，
+    套到接下來 test_years 年；只彙總測試段（全部是樣本外）。"""
+    n, h = len(p.dates), int(wf.get("horizon", 5))
+    tr, te = int(wf["train_years"] * 245), int(wf["test_years"] * 245)
+    folds, parts, i = [], [], WARMUP + tr
+    while i < n and not fr.empty:
+        j = min(n, i + te)
+        train = fr[(fr.i >= i - tr) & (fr.i < i)]
+        best = None
+        for t in wf["thresholds"]:
+            a = agg(train[train.score >= t], h)
+            if a.get("n", 0) >= wf.get("min_signals", 1) and (best is None or a["avg_ret"] > best[1]):
+                best = (t, a["avg_ret"])
+        if best is not None:
+            t = best[0]
+            test = fr[(fr.i >= i) & (fr.i < j) & (fr.score >= t)]
+            parts.append(test)
+            sg = {k: [x for x in v if x["score"] >= t] for k, v in sigs.items() if i <= k < j}
+            c2 = {**pcfg, "entry_min_score": t}
+            bn, bg = simulate(p, sg, c2, i, j, costs), simulate(p, sg, c2, i, j, gross=True)
+            folds.append({"train_from": p.dates[i - tr], "test_from": p.dates[i], "test_to": p.dates[j - 1],
+                          "threshold": t, f"d{h}": agg(test, h), f"d{h}_gross": agg(test, h, True),
+                          "portfolio": curve_metrics(bn, pcfg["capital"]),
+                          "portfolio_gross": curve_metrics(bg, pcfg["capital"])})
+        i = j
+    oos = pd.concat(parts) if parts else pd.DataFrame()
+    return {"horizon": h, "folds": folds, "oos": agg(oos, h), "oos_gross": agg(oos, h, True),
+            "oos_d20": agg(oos, 20), "oos_d20_gross": agg(oos, 20, True)}
 
 
 def curve_metrics(b: Book, capital: float) -> dict:
@@ -129,27 +165,37 @@ def run(end: str, years=(3, 5, 10)) -> dict:
     p = P.build(ds)
     sigs = daily_scores(p, cfg)
     thr = cfg.get("push_threshold", 0)
-    fr = fwd_returns(p, sigs, thr)
+    costs = C.load()
+    wf = (H.params("backtest") or {}).get("walk_forward")
+    fr_all = fwd_returns(p, sigs, min([thr] + list((wf or {}).get("thresholds", []))), costs=costs)
+    fr = fr_all[fr_all.score >= thr] if not fr_all.empty else fr_all
     n = len(ds)
     split = WARMUP + int((n - WARMUP) * 0.7)
-    res = {"end": end, "days": n - WARMUP, "data_start": ds[WARMUP], "threshold": thr, "periods": {}}
+    res = {"end": end, "days": n - WARMUP, "data_start": ds[WARMUP], "threshold": thr, "periods": {},
+           "costs": costs.__dict__}
     for y in years:
         i0 = max(WARMUP, n - y * 245)
         if y > 3 and i0 == WARMUP and n - WARMUP < (y - 1) * 245:
             continue  # 資料不足此年數
-        b = simulate(p, sigs, pcfg, i0, n)
+        b = simulate(p, sigs, pcfg, i0, n, costs)
+        bg = simulate(p, sigs, pcfg, i0, n, gross=True)
         sub = fr[fr.i >= i0] if not fr.empty else fr
         res["periods"][f"{y}y"] = {"label": f"{y} 年" if n - i0 >= y * 245 * 0.95 else f"{y} 年（資料僅 {(n - i0) / 245:.1f} 年）",
                                    "portfolio": curve_metrics(b, pcfg["capital"]),
+                                   "portfolio_gross": curve_metrics(bg, pcfg["capital"]),
                                    "signals_5d": agg(sub, 5), "signals_20d": agg(sub, 20),
+                                   "signals_5d_gross": agg(sub, 5, True), "signals_20d_gross": agg(sub, 20, True),
                                    "by_kind": {k: {"d5": agg(sub[sub.kind == k], 5), "d20": agg(sub[sub.kind == k], 20)}
                                                for k in ("stock", "etf")} if not sub.empty else {},
                                    "curve": b.curve[:: max(1, len(b.curve) // 400)] + b.curve[-1:],
                                    "trades_sample": b.trades[-30:]}
     tr = fr[fr.i < split] if not fr.empty else fr
     va = fr[fr.i >= split] if not fr.empty else fr
-    res["train_valid"] = {"train": {"from": ds[WARMUP], "d5": agg(tr, 5), "d20": agg(tr, 20)},
-                          "valid": {"from": ds[split], "d5": agg(va, 5), "d20": agg(va, 20)}}
+    res["train_valid"] = {"train": {"from": ds[WARMUP], "d5": agg(tr, 5), "d20": agg(tr, 20),
+                                    "d5_gross": agg(tr, 5, True), "d20_gross": agg(tr, 20, True)},
+                          "valid": {"from": ds[split], "d5": agg(va, 5), "d20": agg(va, 20),
+                                    "d5_gross": agg(va, 5, True), "d20_gross": agg(va, 20, True)}}
+    res["walk_forward"] = walk_forward(p, sigs, fr_all, pcfg, wf, costs) if wf else None
     res["buckets"] = buckets(fr)
     lst = H.read_json("signals/short/latest.json") or {}
     res["advice"] = advice(lst.get("stocks", []) + lst.get("etfs", []), res["buckets"], pcfg)
@@ -157,18 +203,35 @@ def run(end: str, years=(3, 5, 10)) -> dict:
 
 
 def to_md(r: dict) -> str:
-    L = [f"# 訊號回測 {r['end']}", "", f"資料起點 {r['data_start']}，共 {r['days']} 交易日；門檻 {r['threshold']} 分", "",
-         "| 期間 | 模擬總報酬 | 年化 | 最大回撤 | 交易數 | 勝率 | 0050 同期 | 0050 年化 | 0050 回撤 |", "|---|---|---|---|---|---|---|---|---|"]
+    L = [f"# 訊號回測 {r['end']}", "", f"資料起點 {r['data_start']}，共 {r['days']} 交易日；門檻 {r['threshold']} 分",
+         f"成本：{r.get('costs')}", "",
+         "| 期間 | 成本 | 模擬總報酬 | 年化 | 最大回撤 | 交易數 | 勝率 | 0050 同期 | 0050 年化 | 0050 回撤 |",
+         "|---|---|---|---|---|---|---|---|---|---|"]
     for k, v in r["periods"].items():
-        m = v["portfolio"]
-        L.append(f"| {v['label']} | {m['total_return']}% | {m['cagr']}% | {m['max_drawdown']}% | {m['trades']} | "
-                 f"{m['win_rate']}% | {m['bench_return']}% | {m['bench_cagr']}% | {m['bench_mdd']}% |")
+        for lab, m in (("扣前", v.get("portfolio_gross")), ("扣後", v["portfolio"])):
+            if m:
+                L.append(f"| {v['label']} | {lab} | {m['total_return']}% | {m['cagr']}% | {m['max_drawdown']}% | {m['trades']} | "
+                         f"{m['win_rate']}% | {m['bench_return']}% | {m['bench_cagr']}% | {m['bench_mdd']}% |")
     tv = r["train_valid"]
-    L += ["", "## 前段／後段（避免過度最佳化）", "", "| 段 | 起 | 5日勝率 | 5日平均 | 20日勝率 | 20日平均 |", "|---|---|---|---|---|---|"]
+    L += ["", "## 前段／後段（避免過度最佳化）", "",
+          "| 段 | 起 | 5日勝率 | 5日平均（扣前→扣後） | 20日勝率 | 20日平均（扣前→扣後） |", "|---|---|---|---|---|---|"]
     for k in ("train", "valid"):
         x = tv[k]
-        L.append(f"| {'前段' if k == 'train' else '後段'} | {x['from']} | {x['d5'].get('win_rate')}% | {x['d5'].get('avg_ret')}% | "
-                 f"{x['d20'].get('win_rate')}% | {x['d20'].get('avg_ret')}% |")
+        L.append(f"| {'前段' if k == 'train' else '後段'} | {x['from']} | {x['d5'].get('win_rate')}% | "
+                 f"{x.get('d5_gross', {}).get('avg_ret')}% → {x['d5'].get('avg_ret')}% | {x['d20'].get('win_rate')}% | "
+                 f"{x.get('d20_gross', {}).get('avg_ret')}% → {x['d20'].get('avg_ret')}% |")
+    wf = r.get("walk_forward")
+    if wf:
+        h = wf["horizon"]
+        L += ["", f"## Walk-forward 樣本外（{h} 日）", "",
+              f"合計：扣前 勝率 {wf['oos_gross'].get('win_rate')}% 平均 {wf['oos_gross'].get('avg_ret')}%｜"
+              f"扣後 勝率 {wf['oos'].get('win_rate')}% 平均 {wf['oos'].get('avg_ret')}%（n={wf['oos'].get('n')}）", "",
+              "| 測試段 | 門檻 | 扣前平均 | 扣後平均 | 扣後勝率 | 組合扣前 | 組合扣後 | 0050 |", "|---|---|---|---|---|---|---|---|"]
+        for f in wf["folds"]:
+            a, g = f[f"d{h}"], f[f"d{h}_gross"]
+            L.append(f"| {f['test_from']}–{f['test_to']} | {f['threshold']} | {g.get('avg_ret')}% | {a.get('avg_ret')}% | "
+                     f"{a.get('win_rate')}% | {f['portfolio_gross']['total_return']}% | {f['portfolio']['total_return']}% | "
+                     f"{f['portfolio']['bench_return']}% |")
     L += ["", "## 分數級距", "", "| 分數 | 次數 | 5日勝率 | 5日平均 | 20日勝率 | 20日平均 |", "|---|---|---|---|---|---|"]
     for b in r["buckets"]:
         L.append(f"| {b['range']} | {b['d5'].get('n')} | {b['d5'].get('win_rate')}% | {b['d5'].get('avg_ret')}% | "

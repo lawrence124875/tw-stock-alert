@@ -235,8 +235,24 @@ def _gain_now(A, sigs, kind, hold) -> dict:
     return {k: round(float(np.mean(v)), 2) for k, v in g.items()}
 
 
-def today(items: list[dict], p: P.Panel, q: dict, bt: dict | None) -> list[dict]:
-    """今日名單每檔建議價位（以最新收盤為參考進場價），附回測統計與給 App 重算用的原始指標。"""
+def sizing(px: float, stop: float, industry: str, acct: dict | None, q: dict) -> dict | None:
+    """C5 部位大小：固定風險比例 risk_pct（私人 params）÷ 每股風險（進場−ATR 停損）＝建議股數（零股），
+    單檔不超過帳戶 max_weight；同產業持股（含本檔）占淨值超過 max_industry_pct 時提示過度集中。"""
+    if not acct or not q.get("risk_pct") or px <= stop:
+        return None
+    eq = acct["equity"]
+    sh = math.floor(eq * q["risk_pct"] / (px - stop))
+    cap = math.floor(eq * acct.get("max_weight", 1) / px)
+    sh = max(0, min(sh, cap))
+    same = acct.get("by_industry", {}).get(industry, 0) + sh * px
+    warn = industry and q.get("max_industry_pct") and same / eq * 100 > q["max_industry_pct"]
+    return {"shares": sh, "amount": round(sh * px), "risk": round(sh * (px - stop)), "equity": round(eq),
+            "warn": f"{industry} 產業持股將達 {same / eq * 100:.0f}%，過度集中" if warn else None}
+
+
+def today(items: list[dict], p: P.Panel, q: dict, bt: dict | None, acct: dict | None = None) -> list[dict]:
+    """今日名單每檔建議價位（以最新收盤為參考進場價），附回測統計與給 App 重算用的原始指標。
+    B3：附外資持有成本（fcost）與以成本調整的進場價（entry_fcost＝min(進場下緣, 成本×(1＋fcost_buffer))）。"""
     grid = (bt or {}).get("grid", [])
     opts_atr = sorted({q["atr_days"], *q.get("grid", {}).get("atr_days", [])})
     opts_low = sorted({q["low_days"], *q.get("grid", {}).get("low_days", [])})
@@ -259,12 +275,17 @@ def today(items: list[dict], p: P.Panel, q: dict, bt: dict | None) -> list[dict]
         own = base.get("by_code", {}).get(c, {"n": 0})
         stats = own if own.get("n", 0) >= q["min_code_trades"] else base.get("by_bucket", {}).get(b, {"n": 0})
         num = lambda v: None if v is None or pd.isna(v) else round(float(v), 2)
+        fc = (x.get("features") or {}).get("fcost")
+        elo = min(px, m) if m and not pd.isna(m) else px
+        efc = min(elo, fc * (1 + q["fcost_buffer"])) if fc and q.get("fcost_buffer") is not None else None
         out.append({
             "code": c, "name": x.get("name", ""), "score": x["score"], "kind": kd, "close": num(px),
             "entry_lo": num(min(px, m) if m and not pd.isna(m) else px), "entry_hi": num(px * (1 + q["entry_gap"])),
             "ma": num(m), "stop": num(stop), "target": num(tgt), "plan_rr": num((tgt - px) / (px - stop)) if px > stop else None,
             "hold_days": q["hold_days"], "exit_foreign_sell_days": q["exit_foreign_sell_days"], "exit_score": q["exit_score"],
             "stats": stats, "stats_from": "code" if stats is own else "bucket", "bucket": b,
+            "fcost": num(fc), "fcost_gap": num((px / fc - 1) * 100) if fc else None, "entry_fcost": num(efc),
+            "size": sizing(px, stop, x.get("industry", ""), acct, q),
             "raw": {"atr": {str(n): num(atrs[n].get(c)) for n in opts_atr},
                     "low": {str(n): num(lows[n].get(c)) for n in opts_low}, "hist_gain": gain}})
     return out

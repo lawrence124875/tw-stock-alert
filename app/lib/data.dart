@@ -139,3 +139,25 @@ class MyTrades {
 
   static Future<void> add(Trade t) async => save([...await load(), t]);
 }
+
+/// 真實成交紀錄（手動輸入，只存手機），與虛擬帳戶對比
+class RealTrades {
+  static const _k = 'real_trades';
+  static Future<List<Trade>> load() async {
+    final p = await SharedPreferences.getInstance();
+    final s = p.getString(_k);
+    if (s == null) return [];
+    return (jsonDecode(s) as List).map((e) => Trade.fromJson(e)).toList();
+  }
+
+  static Future<void> save(List<Trade> t) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_k, jsonEncode(t.map((e) => e.toJson()).toList()));
+  }
+}
+
+/// App 設定頁改虛擬帳戶本金（Firestore 規則只允許這份文件、三個數字欄位）
+Future<void> setCapital(String account, double v) async {
+  if (!firebaseReady) return;
+  await doc('settings', 'accounts').set({account: v, 'updated': DateTime.now().toIso8601String()}, SetOptions(merge: true));
+}

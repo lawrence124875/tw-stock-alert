@@ -25,7 +25,7 @@ class _PaperPageState extends State<PaperPage> {
             onSelectionChanged: (s) => setState(() => tab = s.first),
           ),
         ),
-        Expanded(child: tab == 'auto' ? const _Auto() : const _Mine()),
+        Expanded(child: tab == 'auto' ? const _Auto() : const MinePaper()),
       ]);
 }
 
@@ -89,13 +89,13 @@ class _AutoState extends State<_Auto> {
       );
 }
 
-class _Mine extends StatefulWidget {
-  const _Mine();
+class MinePaper extends StatefulWidget {
+  const MinePaper({super.key});
   @override
-  State<_Mine> createState() => _MineState();
+  State<MinePaper> createState() => _MineState();
 }
 
-class _MineState extends State<_Mine> {
+class _MineState extends State<MinePaper> {
   List<Trade> trades = [];
   Map<String, double> quotes = {};
   bool loading = true;

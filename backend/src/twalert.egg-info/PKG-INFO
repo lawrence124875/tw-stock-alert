@@ -5,5 +5,7 @@ Requires-Python: >=3.11
 Requires-Dist: requests
 Requires-Dist: pandas
 Requires-Dist: firebase-admin
+Requires-Dist: pyarrow
+Requires-Dist: lxml
 Provides-Extra: dev
 Requires-Dist: pytest; extra == "dev"

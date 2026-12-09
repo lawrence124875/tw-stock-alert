@@ -5,6 +5,22 @@
 規則：全免費、機械工作交 GitHub Actions 只讀摘要、回覆簡短繁中、每模組換新串、App 不下單。
 已有：骨架、`cost.py`（稅費）、CI、模組1 資料抓取（`backend/src/twalert/data/`）。repo 已 Public、已有 main。
 
+## A/B/C 升級（2026-12-09，alert／data 分支 `claude/project-thread-cvra0o`）
+### 剩餘待辦（完成即刪）
+- 使用者：私人 repo 預設分支改名為 main（GitHub → tw-stock-data → Settings → General → Default branch 旁的鉛筆 → 改 `main`）；proxy 不能改 repo 設定。
+- 回補：main 上 dispatch `data-backfill` years=2016-2025（每年一機平行，含 twse_foreign_hold、融資融券、上櫃借券／外資持股、處置／注意）；完成後跑 `b-eval`（新因子十年回測，結果＝固定評分方式）、`strategy-weekly`（含 walk-forward）。
+- 使用者確認：`themes-check`（mode=check）產出私人 `themes/check.md` 的「有疑問」清單；每季 suggest 的新成員確認後才加進 `params/themes.json`。
+- 驗收：各排程在 main 實跑一次並讀摘要；app-build 在 main 出 APK/IPA。
+- 總部規則待確認：OWNER-CONTEXT 規定 APK/IPA 發佈到私人 repo Release，目前在公開 repo Release `app-latest`（沿用中）。
+### 架構（新增）
+- 成本 `costs.py`：法定費率在 config；折扣、最低手續費（整股／零股）、滑價在私人 `params/costs.json`。signals_bt 報告並列扣前／扣後＋walk-forward（`params/backtest.json` walk_forward）。
+- 虛擬帳戶 `accounts/`（book 零股成交、report 報表、bench 0050 持有／200MA、gate 上線門檻、track 事後追蹤、run 每日）：參數 `params/accounts.json`、`gate.json`；狀態 `paper/accounts/<帳戶>.json`、每日輸入按月 `paper/accounts/log/*.jsonl`（改本金重播用）；Firestore `twsa_accounts/{short,long,us_etf}`、`twsa_report/latest`。App 改本金寫 `twsa_settings/accounts`（規則只允許三個數字欄位，firebase-setup 已套用）。盤中成交記在 `twsa_intraday/<日期>.fills`。
+- 風險過濾 `signals/risk.py`（處置／注意／全額交割＋`params/risk.json` 成交值門檻）。新來源：twse/tpex_margin、tpex_sbl、tpex_foreign_hold、twse_punish/notice、tpex_disposal/attention、twse/tpex_cmode、tdcc（週）、etf_nav、mops_conf、tpex_exright。重複欄名：最後一個保留原名、前面加 `_1`（MI_MARGN 融資＝`今日餘額_1`）。
+- B：`bfactor/`（matrices 新因子、market 大盤燈號、evaluate 十年回測）；`score.B_KEYS` 只有 `factor/b_eval.json` valid 才計分，否則明細標「（參考）」。燈號參數 `params/market.json`（apply 只在回測有效時打折）。
+- C：`signals/explore.py`（全市場評分按產業打包 `twsa_market/<產業>`＋`_index`；題材熱度 `twsa_lists/themes`）、`signals/us_etf.py`（`params/us_etf.json`，`twsa_lists/us_etf`，台股 ETF 名單排除）、`signals/themes_check.py`（MOPS 主要業務核對／每季建議）、`notify/weekly.py`（週六週報）。通知分級：`params/notify.json` min_score 以上才推 Telegram，盤後摘要合併盤中已通知者。部位大小：`params/advice.json` short.risk_pct、max_industry_pct、fcost_buffer。
+- 流程：`keepalive`（每月提交＋重新啟用被停用排程）、`notify-failure`（任何 workflow 失敗 → Telegram，workflow_run 集中處理）、data-daily 18:00 補跑（`--need-retry`）、factor-live 當年度改按月切檔 `daily_<年>m<月>.parquet`。
+- App：底部「今日／名單／探索／成績單／回測／通知」，盤中改由首頁「大盤」卡進入；指標「?」說明在 `widgets/help.dart`。
+
 ## 架構變更（使用者補充，優先於規格書）
 1. 通知一律走 Telegram 機器人（iPhone 免費 Apple ID 側載，無 iOS 推播）；App 有「通知紀錄」頁（讀 Firestore `notifications`）。Android 另保留 FCM。
 2. Actions 自動建 Android APK（artifact／Release 可下載）；iOS 以 macOS runner 出未簽名 IPA，供 AltStore／Sideloader 側載（待驗證）。
@@ -16,8 +32,7 @@
 ## 待辦（模組2–8 與 App 程式已完成，2026-12-08；剩驗收與資料補齊）
 1. 合併：alert PR #8 → main、data PR #2（params）→ `claude/quirky-newton-1zbpuf`。合併後排程才生效（workflow 必須在預設分支）。
 2. 驗收：`data-daily` 連跑 5 交易日；`intraday` 推播正常 1 週；三類通知（盤前／盤中／盤後）都收到；`strategy-weekly` 首次手動跑一次（需先有歷史資料）。
-3. 歷史回補：12/8 已跑 2025-12-01~2026-12-07；回測 3/5/10 年需再手動跑 `data-backfill` 逐年往前（每次 ≤1 年，同時只能排一個）。`twse_foreign_hold` 尚未設 history=True（長期名單外資持股趨勢目前只靠每日累積）。
-4. 待補來源：ETF 費用率／追蹤誤差（無免費結構化來源，長期名單暫不計）、ETF 成分股與 MSCI 調整、法說會、上櫃借券與外資持股。ETF「成分股外資動向」暫以大盤外資與 ETF 本身外資買超代替。
+3. 待補來源：ETF 費用率／追蹤誤差（無免費結構化來源，長期名單暫不計）、ETF 成分股與 MSCI 調整。
 5. iOS：未簽章 IPA 以 Sideloadly＋免費 Apple ID 安裝，7 天需重簽；iPhone 無推播，看 Telegram 與 App 通知紀錄頁。
 
 ## 建議價位（2026-12-09，本串分支 claude/project-thread-f936ln）
@@ -47,7 +62,7 @@
 - App：`app/`（Flutter 3.50，material_ui 套件、syncfusion 圖表；K 線從 Yahoo、法人從 Firestore；「我的模擬」存手機本機）。`app-build` 由服務帳戶產生 Firebase 用戶端設定（`--dart-define-from-file`，不進 repo），Android 簽章金鑰存私人 repo `_setup/`，產物發布到 Release `app-latest`。
 
 ## 下一串提示詞
-「接續 tw-stock-alert，讀 docs/HANDOFF.md。確認 PR 已合併、各排程已在 main 跑過；讀 Actions 摘要檢查 data-daily／premarket／intraday／strategy-weekly 是否正常並修正；繼續逐年回補歷史資料後跑 strategy-weekly；補待補來源。測試交給 Actions 只回報摘要。」
+「接續 tw-stock-alert＋tw-stock-data，先讀 lc-lab-hub 總部規則再讀 docs/HANDOFF.md。處理「A/B/C 升級 → 剩餘待辦」：確認 10 年回補完成後跑 b-eval 與 strategy-weekly，讀 Actions 摘要確認 data-daily（含 18:00 補跑）／intraday／premarket／weekly-report／keepalive 在 main 正常，回報 themes-check 疑問清單。測試交給 Actions 只回報摘要。」
 
 ## 標普過濾＋配置/趨勢回測（2026-12-08，alert PR #2、data PR #1 已合併）
 - 新來源 `sp500`（Yahoo ^GSPC，非關鍵）；打折級距在私人 `params/sp500_filter.json`（tiers），無檔不打折。

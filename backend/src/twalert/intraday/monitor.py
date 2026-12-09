@@ -102,10 +102,11 @@ def main(argv=None) -> int:
     snap["time"] = now.isoformat(timespec="minutes")
     ymd = now.strftime("%Y%m%d")
     db = None if a.dry else store.firestore()
-    pushed = set()
+    pushed, fills = set(), []
     if db is not None:
         doc = db.collection(store.col("intraday")).document(ymd).get()
-        pushed = set((doc.to_dict() or {}).get("pushed", [])) if doc.exists else set()
+        old = (doc.to_dict() or {}) if doc.exists else {}
+        pushed, fills = set(old.get("pushed", [])), old.get("fills", [])
     hits, rows = [], []
     for it in items:
         q = quotes.get(it["code"]) or {}
@@ -119,12 +120,17 @@ def main(argv=None) -> int:
         lines = [f"{it['code']} {it['name']}　現價 {q.get('price')}",
                  f"盤後分數 {it['score']:.0f}｜" + "、".join(it.get("details", [])[:3]),
                  "盤中確認：" + "、".join(conf)] + it.get("notes", [])
-        if not a.dry:
-            send("intraday", f"🔔 盤中訊號 {it['code']} {it['name']}", lines, {"code": it["code"]})
+        hi = (H.params("notify") or {}).get("min_score", 0)
+        if not a.dry:  # C6：只有高分訊號推 Telegram，其餘只進 App 通知紀錄
+            send("intraday", f"🔔 盤中訊號 {it['code']} {it['name']}", lines, {"code": it["code"]}, tg=it["score"] >= hi)
         pushed.add(it["code"])
+        # A3／A4：虛擬帳戶以通知當下價格（盤後再加滑價）成交，並記錄事後追蹤
+        fills.append({"code": it["code"], "name": it["name"], "score": it["score"], "price": q.get("price"),
+                      "time": snap["time"], "details": it.get("details", [])[:6], "industry": it.get("industry", "")})
         print("推播", it["code"], conf)
     if db is not None:
-        db.collection(store.col("intraday")).document(ymd).set({"pushed": sorted(pushed), "updated": snap["time"]}, merge=True)
+        db.collection(store.col("intraday")).document(ymd).set(
+            {"pushed": sorted(pushed), "fills": fills, "updated": snap["time"]}, merge=True)
         db.collection(store.col("intraday")).document("latest").set({**snap, "items": rows})
     print(f"盤中檢查完成：{len(items)} 檔，推播 {len(hits)} 則")
     return 0

@@ -34,10 +34,11 @@ def fetch_lagged(s: Source, d: date, tries: int = 5) -> list[dict] | None:
     return None
 
 
-def run_source(s: Source, d: date, hist: list[dict], *, to_fs: bool = True) -> dict:
+def run_source(s: Source, d: date, hist: list[dict], *, to_fs: bool = True, lagged: bool = True) -> dict:
+    """lagged=False（回補）：晚公布來源也只抓當天，避免把前一日資料存成假日。"""
     ymd = d.strftime("%Y%m%d")
     try:
-        rows = fetch_lagged(s, d) if s.lag else s.fetch(d)
+        rows = fetch_lagged(s, d) if (s.lag and lagged) else s.fetch(d)
     except Exception as e:  # 抓取失敗
         traceback.print_exc()
         return {"ok": False, "rows": 0, "issues": [f"抓取失敗：{str(e)[:200]}"]}
@@ -121,7 +122,7 @@ def backfill(start: date, end: date, names: list[str] | None) -> int:
                 p = store.data_dir()
                 if p and (p / "raw" / s.name / ymd[:4] / f"{ymd}.csv.gz").exists():
                     continue
-                r = run_source(s, d, hist, to_fs=False)
+                r = run_source(s, d, hist, to_fs=False, lagged=False)
                 if not r["ok"] and "當日無資料" not in r["issues"][0]:
                     fails += 1
                 print(f"{ymd} {s.name}: {r['rows']} {r['issues'] or ''}")
@@ -136,7 +137,14 @@ def main(argv=None) -> int:
     ap.add_argument("--only", help="逗號分隔來源名稱")
     ap.add_argument("--ping", action="store_true", help="成功也發 Telegram（測試用）")
     ap.add_argument("--backfill", nargs=2, metavar=("START", "END"))
+    ap.add_argument("--need-retry", action="store_true", help="18:00 補跑判斷：今日 data_ok=False（或未跑）才回 0")
     a = ap.parse_args(argv)
+    if a.need_retry:
+        ymd = datetime.now(TZ).strftime("%Y%m%d")
+        rec = next((h for h in reversed(store.load_health()) if h["date"] == ymd), None)
+        need = rec is None or (not rec.get("holiday") and not rec.get("data_ok"))
+        print(f"{ymd} 需要補跑：{need}")
+        return 0 if need else 1
     names = a.only.split(",") if a.only else None
     if a.backfill:
         s, e = (date.fromisoformat(x) for x in a.backfill)

@@ -58,14 +58,27 @@ BLOCK = """
     }
 """
 ANCHOR = "match /databases/{database}/documents {"
+MARK2 = "// twsa-settings"
+_N = "request.resource.data.{k} is number && request.resource.data.{k} >= 10000 && request.resource.data.{k} <= 1000000000"
+BLOCK2 = """
+    // twsa-settings：台股 App 設定頁只能改三個虛擬帳戶本金（數字、1 萬～10 億），其他欄位一律拒絕
+    match /twsa_settings/accounts {
+      allow write: if request.resource.data.keys().hasOnly(['short', 'long', 'us_etf', 'updated'])
+        && (!('short' in request.resource.data) || (""" + _N.format(k="short") + """))
+        && (!('long' in request.resource.data) || (""" + _N.format(k="long") + """))
+        && (!('us_etf' in request.resource.data) || (""" + _N.format(k="us_etf") + """));
+    }
+"""
 
 
 def add_rule(src: str) -> str | None:
-    """在既有規則中附加 twsa_ 只讀段落；已存在回 None。"""
-    if MARK in src:
-        return None
-    i = src.index(ANCHOR) + len(ANCHOR)
-    return src[:i] + "\n" + BLOCK + src[i:]
+    """在既有規則中附加 twsa_ 只讀段落與本金設定段落；都已存在回 None。"""
+    out = src
+    for mark, block in ((MARK, BLOCK), (MARK2, BLOCK2)):
+        if mark not in out:
+            i = out.index(ANCHOR) + len(ANCHOR)
+            out = out[:i] + "\n" + block + out[i:]
+    return None if out == src else out
 
 
 def rules(_arg: str) -> None:

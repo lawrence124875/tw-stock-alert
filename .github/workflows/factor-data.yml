@@ -6,23 +6,22 @@ on:
     inputs:
       years: {description: "日資料年份 JSON 陣列，例 [2024,2025]（空白=2015–今年）", required: false}
       fund: {description: "也抓月營收與季報（yes/no）", required: false, default: "yes"}
-  push:
-    branches: [claude/project-thread-hfaoxz]
-    paths: [.github/workflows/factor-data.yml]
+      fyears: {description: "月營收／季報年份 JSON 陣列（空白=2014–今年）；只補基本面時日資料年份填 []", required: false}
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs: {years: "${{ steps.p.outputs.years }}", fyears: "${{ steps.p.outputs.fyears }}", fund: "${{ steps.p.outputs.fund }}"}
     steps:
       - id: p
-        env: {IN_Y: "${{ inputs.years }}", IN_F: "${{ inputs.fund }}"}
+        env: {IN_Y: "${{ inputs.years }}", IN_F: "${{ inputs.fund }}", IN_FY: "${{ inputs.fyears }}"}
         run: |
           y=$(TZ=Asia/Taipei date +%Y)
           echo "years=${IN_Y:-$(python3 -c "print(list(range(2015,$y+1)))")}" >> "$GITHUB_OUTPUT"
-          echo "fyears=$(python3 -c "print(list(range(2014,$y+1)))")" >> "$GITHUB_OUTPUT"
-          [ "${{ github.event_name }}" = push ] && IN_F=no; echo "fund=${IN_F:-yes}" >> "$GITHUB_OUTPUT"
+          echo "fyears=${IN_FY:-$(python3 -c "print(list(range(2014,$y+1)))")}" >> "$GITHUB_OUTPUT"
+          echo "fund=${IN_F:-yes}" >> "$GITHUB_OUTPUT"
   daily:
     needs: plan
+    if: needs.plan.outputs.years != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy: {fail-fast: false, max-parallel: 12, matrix: {year: "${{ fromJSON(needs.plan.outputs.years) }}"}}

@@ -77,3 +77,9 @@ def test_valuation_monthly(tmp_path, monkeypatch):
     assert "6488" not in v["pe"] and v["yield"].loc[pd.Timestamp("2024-01-31"), "6488"] == 3
     roe, src = V.roe_quarterly(v)
     assert "推估" in src
+
+
+def test_clean_numpy():
+    from twalert.advice.run import clean
+    out = clean({"a": np.bool_(False), "b": [np.float64(1.5), np.int64(2)], "c": None})
+    assert out == {"a": False, "b": [1.5, 2], "c": None} and type(out["a"]) is bool

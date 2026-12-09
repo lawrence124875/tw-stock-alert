@@ -77,7 +77,7 @@ def _asof(p: Panel, tab: pd.DataFrame, max_age_days: int) -> pd.DataFrame:
     out = tab.reindex(idx).ffill()
     age = pd.Series(tab.index, index=tab.index).reindex(idx).ffill()
     stale = (pd.Series(idx, index=idx) - age).dt.days > max_age_days
-    out = out.where(~stale.values[:, None])
+    out.loc[stale.values] = np.nan
     return out.reindex(p.dates).reindex(columns=p.close.columns)
 
 

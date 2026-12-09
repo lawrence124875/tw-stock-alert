@@ -43,3 +43,30 @@ def test_fetch_day(monkeypatch):
     assert set(df.index) == {"2330", "0050", "1256", "5364"}
     assert abs(df.loc["2330", "ret"] - 0.1) < 1e-9 and df.loc["2330", "fnet"] == 1000 and df.loc["2330", "fhold"] == 75.5
     assert df.loc["1256", "tnet"] == 7 and df.loc["1256", "fhold"] == 8.5 and np.isnan(df.loc["5364", "close"])
+
+
+from twalert.factor import panel as P  # noqa: E402
+
+
+def test_avail_dates_no_lookahead():
+    a = P.rev_avail(pd.Series([202312, 202401]))
+    assert list(a.dt.strftime("%Y-%m-%d")) == ["2024-01-11", "2024-02-11"]
+    f = P.fin_avail(pd.Series([2023, 2023, 2023, 2023]), pd.Series([1, 2, 3, 4]))
+    assert list(f.dt.strftime("%Y-%m-%d")) == ["2023-06-01", "2023-09-01", "2023-12-01", "2024-04-01"]
+
+
+def test_roe_ttm():
+    fin = pd.DataFrame({"code": ["1101"] * 5, "year": [2022] * 4 + [2023], "season": [1, 2, 3, 4, 1],
+                        "ni_ytd": [10, 20, 30, 40, 15], "equity": [100] * 5})
+    r = P.roe_ttm(fin)
+    assert len(r) == 2 and r.iloc[0]["roe"] == 40 and r.iloc[1]["roe"] == 45
+
+
+def test_panel_survivorship_and_returns():
+    d = pd.bdate_range("2020-01-01", periods=6)
+    rows = [(x, "1101", 10 + i, 0.0 if i == 0 else 1 / (9 + i), 1e8, 0, 0, 1) for i, x in enumerate(d)]
+    rows += [(x, "2002", 20.0, 0.0, 1e8, 0, 0, 1) for x in d[:3]]  # 第 3 天後下市
+    df = pd.DataFrame(rows, columns="date code close ret value fnet tnet fhold".split())
+    p = P.build(df)
+    assert p.last["2002"] == 2 and p.adj["2002"].iloc[-1] == 1.0  # 下市後持平，不被剔除
+    assert abs(p.adj["1101"].iloc[-1] - 1.5) < 1e-9

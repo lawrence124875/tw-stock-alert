@@ -116,10 +116,10 @@ def tpex_qfii_rows(d: date) -> list[dict]:
     return _tpex("insti/qfii", d) or []
 
 
-def _try(fn, *a, tries: int = 2):
+def _try(fn, *a, tries: int = 2, **kw):
     for i in range(tries):
         try:
-            return fn(*a)
+            return fn(*a, **kw)
         except Exception as e:  # noqa: BLE001
             if i == tries - 1:
                 raise

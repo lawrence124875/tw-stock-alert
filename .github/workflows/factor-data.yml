@@ -20,7 +20,7 @@ jobs:
           y=$(TZ=Asia/Taipei date +%Y)
           echo "years=${IN_Y:-$(python3 -c "print(list(range(2015,$y+1)))")}" >> "$GITHUB_OUTPUT"
           echo "fyears=$(python3 -c "print(list(range(2014,$y+1)))")" >> "$GITHUB_OUTPUT"
-          echo "fund=${IN_F:-yes}" >> "$GITHUB_OUTPUT"
+          [ "${{ github.event_name }}" = push ] && IN_F=no; echo "fund=${IN_F:-yes}" >> "$GITHUB_OUTPUT"
   daily:
     needs: plan
     runs-on: ubuntu-latest

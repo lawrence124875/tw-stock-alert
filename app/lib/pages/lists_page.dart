@@ -18,7 +18,9 @@ class _ListsPageState extends State<ListsPage> {
   @override
   void initState() {
     super.initState();
-    SharedPreferences.getInstance().then((p) => setState(() => topN = p.getInt('list_top_n') ?? 10));
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => topN = p.getInt('list_top_n') ?? 10);
+    });
   }
 
   void _setTopN(int v) {

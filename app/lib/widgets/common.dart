@@ -13,7 +13,8 @@ String money(num v) {
   return v < 0 ? '-$s' : s;
 }
 
-Color pnlColor(num? v) => v == null || v == 0 ? Colors.black87 : (v > 0 ? const Color(0xFFE53935) : const Color(0xFF43A047));
+/// 0 或無資料回傳 null，沿用主題文字色（深色模式才看得清楚）
+Color? pnlColor(num? v) => v == null || v == 0 ? null : (v > 0 ? const Color(0xFFE53935) : const Color(0xFF43A047));
 
 class ScoreBadge extends StatelessWidget {
   final double score;

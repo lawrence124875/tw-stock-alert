@@ -29,11 +29,26 @@ class App extends StatelessWidget {
   const App({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: '台股外資追蹤',
+        title: appName,
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo), useMaterial3: true),
+        // 跟隨系統淺色／深色模式
+        themeMode: ThemeMode.system,
+        theme: _theme(Brightness.light),
+        darkTheme: _theme(Brightness.dark),
         home: const Home(),
       );
+}
+
+const appName = '外資雷達';
+const _seed = Color(0xFF0B3D91);
+
+ThemeData _theme(Brightness b) {
+  final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: b);
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    appBarTheme: AppBarTheme(centerTitle: true, backgroundColor: scheme.surface, scrolledUnderElevation: 1),
+  );
 }
 
 class Home extends StatefulWidget {

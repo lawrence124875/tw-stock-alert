@@ -161,3 +161,36 @@ Future<void> setCapital(String account, double v) async {
   if (!firebaseReady) return;
   await doc('settings', 'accounts').set({account: v, 'updated': DateTime.now().toIso8601String()}, SetOptions(merge: true));
 }
+
+// ---------- 本機紀錄備份／還原（真實紀錄、我的模擬、建議價位設定、名單顯示數等） ----------
+Future<String> exportLocal() async {
+  final p = await SharedPreferences.getInstance();
+  final m = <String, dynamic>{for (final k in p.getKeys()) k: p.get(k)};
+  return jsonEncode({'app': 'twsa', 'v': 1, 'at': DateTime.now().toIso8601String(), 'data': m});
+}
+
+/// 回傳還原的項目數；格式不對丟出 FormatException
+Future<int> importLocal(String text) async {
+  final j = jsonDecode(text.trim());
+  if (j is! Map || j['app'] != 'twsa' || j['data'] is! Map) throw const FormatException('不是外資雷達的備份');
+  final p = await SharedPreferences.getInstance();
+  var n = 0;
+  for (final e in (j['data'] as Map).entries) {
+    final k = '${e.key}', v = e.value;
+    if (v is String) {
+      await p.setString(k, v);
+    } else if (v is bool) {
+      await p.setBool(k, v);
+    } else if (v is int) {
+      await p.setInt(k, v);
+    } else if (v is double) {
+      await p.setDouble(k, v);
+    } else if (v is List) {
+      await p.setStringList(k, v.map((e) => '$e').toList());
+    } else {
+      continue;
+    }
+    n++;
+  }
+  return n;
+}

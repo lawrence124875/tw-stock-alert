@@ -1,0 +1,22 @@
+name: weekly-report
+# C6 每週六 12:00（台北）週報：虛擬帳戶、上線門檻、訊號追蹤、題材熱度、健康度
+on:
+  schedule: [{cron: "0 4 * * 6"}]
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: python -m twalert.notify.weekly

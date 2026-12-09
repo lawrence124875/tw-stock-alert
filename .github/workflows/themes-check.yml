@@ -1,0 +1,31 @@
+name: themes-check
+# C2 題材清單：check＝成員主要業務核對（上線前／每季）；suggest＝每季掃全市場建議新成員（使用者確認後才加入）
+on:
+  schedule: [{cron: "0 3 15 1,4,7,10 *"}]
+  workflow_dispatch:
+    inputs:
+      mode: {description: "check 或 suggest", required: false, default: check}
+concurrency: {group: themes-check, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - env: {MODE: "${{ inputs.mode || 'suggest' }}"}
+        run: python -m twalert.signals.themes_check "$MODE"
+      - name: 存入私人資料 repo
+        if: always()
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A themes && git commit -qm "themes $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"

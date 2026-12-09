@@ -120,8 +120,9 @@ def main(argv=None) -> int:
         lines = [f"{it['code']} {it['name']}　現價 {q.get('price')}",
                  f"盤後分數 {it['score']:.0f}｜" + "、".join(it.get("details", [])[:3]),
                  "盤中確認：" + "、".join(conf)] + it.get("notes", [])
-        if not a.dry:
-            send("intraday", f"🔔 盤中訊號 {it['code']} {it['name']}", lines, {"code": it["code"]})
+        hi = (H.params("notify") or {}).get("min_score", 0)
+        if not a.dry:  # C6：只有高分訊號推 Telegram，其餘只進 App 通知紀錄
+            send("intraday", f"🔔 盤中訊號 {it['code']} {it['name']}", lines, {"code": it["code"]}, tg=it["score"] >= hi)
         pushed.add(it["code"])
         # A3／A4：虛擬帳戶以通知當下價格（盤後再加滑價）成交，並記錄事後追蹤
         fills.append({"code": it["code"], "name": it["name"], "score": it["score"], "price": q.get("price"),

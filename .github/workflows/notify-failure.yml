@@ -5,7 +5,7 @@ on:
     types: [completed]
     workflows: [backtest, ci, adopt-params, app-build, data-backfill, factor-backtest, factor-data, data-daily,
                 firebase-setup, long-list, intraday, factor-live, strategy-weekly, weekly-health, premarket,
-                valuation-backfill, keepalive, us-etf, market-daily, themes-check, weekly-report]
+                valuation-backfill, keepalive, b-eval, themes-check, weekly-report]
 jobs:
   tg:
     if: github.event.workflow_run.conclusion == 'failure'

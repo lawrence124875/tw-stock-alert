@@ -55,6 +55,14 @@ def day_rows(ymd: str) -> dict[str, dict]:
         put(code_of(r), units=_first(r, "發行股數"), fhold=_first(r, "全體外資及陸資持股比率"))
     for r in H.load("twse_sbl", ymd):
         put(code_of(r), sbl=_first(r, "當日餘額"), sbl_prev=_first(r, "前日餘額"))
+    for r in H.load("tpex_sbl", ymd):  # 重複欄名：最後一組（借券賣出）保留原名
+        put(code_of(r), sbl=_first(r, "當日餘額"), sbl_prev=_first(r, "前日餘額"))
+    for r in H.load("tpex_foreign_hold", ymd):
+        put(code_of(r), fhold=_first(r, "僑外資及陸資持股比率(E=C/A)"))
+    for r in H.load("twse_margin", ymd):  # 融資餘額（張）：上市「今日餘額_1」＝融資
+        put(code_of(r), margin=_first(r, "今日餘額_1"))
+    for r in H.load("tpex_margin", ymd):
+        put(code_of(r), margin=_first(r, "資餘額"))
     return out
 
 
@@ -71,7 +79,7 @@ class Panel:
         return self.t.get(k, pd.DataFrame(index=self.dates))
 
 
-FIELDS = ("close", "open", "high", "low", "vol", "fnet", "tnet", "units", "fhold", "sbl", "sbl_prev")
+FIELDS = ("close", "open", "high", "low", "vol", "fnet", "tnet", "units", "fhold", "sbl", "sbl_prev", "margin")
 
 
 def build(ymds: list[str]) -> Panel:

@@ -53,4 +53,4 @@ jobs:
         working-directory: data
         run: |
           git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
-          for d in raw signals paper advice; do [ ! -d "$d" ] || git add -A "$d"; done; git commit -qm "data $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"
+          for d in raw signals paper advice themes; do [ ! -d "$d" ] || git add -A "$d"; done; git commit -qm "data $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"

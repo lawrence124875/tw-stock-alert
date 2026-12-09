@@ -70,6 +70,20 @@ def short_md(r: dict) -> str:
     return "\n".join(L_) + "\n"
 
 
+def short_account() -> dict | None:
+    """C5 用：短線虛擬帳戶目前淨值與各產業持股金額。"""
+    st = H.read_json("paper/accounts/short.json")
+    acfg = (H.params("accounts") or {}).get("short") or {}
+    if not st:
+        return {"equity": acfg["capital"], "max_weight": acfg.get("max_weight", 1), "by_industry": {}} if acfg else None
+    b = st["sim"]
+    eq = b["cash"] + sum(x["qty"] * x["last"] for x in b["positions"])
+    ind: dict[str, float] = {}
+    for x in b["positions"]:
+        ind[x.get("industry", "")] = ind.get(x.get("industry", ""), 0) + x["qty"] * x["last"]
+    return {"equity": eq, "max_weight": acfg.get("max_weight", 1), "by_industry": ind}
+
+
 def short_today(ymd: str | None) -> dict:
     q = cfg_all()["short"]
     lst = H.read_json("signals/short/latest.json") or {}
@@ -78,7 +92,7 @@ def short_today(ymd: str | None) -> dict:
     span = max([q["atr_days"], q["low_days"], q["ma_days"], *q.get("grid", {}).get("atr_days", []),
                 *q.get("grid", {}).get("low_days", [])]) * 2 + 5
     p = P.build(P.trading_days(ymd, span))
-    items = S.today(lst.get("stocks", []) + lst.get("etfs", []), p, q, bt)
+    items = S.today(lst.get("stocks", []) + lst.get("etfs", []), p, q, bt, short_account())
     out = {"date": ymd, "params": S.params_public(q), "items": items,
            "bt": None if not bt else {k: bt[k] for k in ("from", "to", "valid_from", "signals", "grid_keys", "grid", "end")}
            | {"base": {k: bt["base"][k] for k in ("all", "by_kind", "by_bucket", "by_exit")}}}

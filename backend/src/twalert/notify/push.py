@@ -10,9 +10,10 @@ TOPIC = "twsa"
 KINDS = {"intraday": "盤中", "premarket": "盤前", "postmarket": "盤後", "alert": "提醒", "strategy": "策略"}
 
 
-def send(kind: str, title: str, lines: list[str], data: dict | None = None) -> dict:
+def send(kind: str, title: str, lines: list[str], data: dict | None = None, tg: bool = True) -> dict:
+    """tg=False：C6 分級，非高分訊號只記錄在 App 通知紀錄，不推 Telegram／FCM。"""
     body = "\n".join(lines)
-    res = {"telegram": telegram(f"{title}\n{body}"), "fcm": False, "log": False}
+    res = {"telegram": telegram(f"{title}\n{body}") if tg else False, "fcm": False, "log": False}
     db = store.firestore()
     if db is None:
         return res
@@ -24,6 +25,8 @@ def send(kind: str, title: str, lines: list[str], data: dict | None = None) -> d
         res["log"] = True
     except Exception as e:
         print(f"[notify] 紀錄失敗：{e}")
+    if not tg:
+        return res
     try:
         from firebase_admin import messaging
         messaging.send(messaging.Message(

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../advice.dart';
 import '../data.dart';
+import '../widgets/advice_view.dart';
 import '../widgets/common.dart';
 import 'stock_page.dart';
 
@@ -61,7 +63,13 @@ class _ListsPageState extends State<ListsPage> {
             if (snap.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
             if (d == null) return const Empty('名單尚未產生');
             if (d['data_ok'] == false) return Empty('${ymdText(d['date'])} 資料異常，今日不發建議');
-            return _ListBody(d: d, isShort: kind == 'short', topN: topN);
+            return StreamBuilder<Map<String, dynamic>?>(
+              stream: watchDoc('advice', kind),
+              builder: (_, a) => ValueListenableBuilder(
+                valueListenable: advicePrefs,
+                builder: (_, _, _) => _ListBody(d: d, isShort: kind == 'short', topN: topN, advice: a.data),
+              ),
+            );
           },
         ),
       ),
@@ -73,7 +81,8 @@ class _ListBody extends StatelessWidget {
   final Map<String, dynamic> d;
   final bool isShort;
   final int topN;
-  const _ListBody({required this.d, required this.isShort, required this.topN});
+  final Map<String, dynamic>? advice;
+  const _ListBody({required this.d, required this.isShort, required this.topN, this.advice});
   @override
   Widget build(BuildContext context) {
     final tabs = ['個股', 'ETF', if (isShort) '產業輪動'];
@@ -107,15 +116,17 @@ class _ListBody extends StatelessWidget {
       itemBuilder: (_, i) {
         final x = Map<String, dynamic>.from(shown[i]);
         final det = (x['details'] as List? ?? []).cast<String>();
+        final adv = adviceSummary(advice, '${x['code']}', isShort);
         return ListTile(
           leading: ScoreBadge(numOf(x['score']) ?? 0),
           title: Text('${x['code']}  ${x['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text([
             if (x['sp500_ref'] == true) '⚠️ 標普 500 參考',
-            ...det.take(2),
+            ...det.take(adv == null ? 2 : 1),
+            ?adv,
           ].join('\n')),
           trailing: x['close'] == null ? null : Text('${x['close']}'),
-          isThreeLine: det.length > 1,
+          isThreeLine: det.length > 1 || adv != null,
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StockPage(item: x))),
         );
       },

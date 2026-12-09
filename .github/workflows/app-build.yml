@@ -1,5 +1,6 @@
 name: app-build
-# 建置 Android APK 與 iOS 未簽章 IPA，發布到 Release「app-latest」（固定下載網址）
+# 建置 Android APK 與 iOS 未簽章 IPA；只在 main 發布到「私人」repo tw-stock-data 的 Release「app-latest」
+# （總部規則：APK／IPA 不放公開 repo 的 Release 或 Artifacts）
 on:
   push:
     paths: ["app/**", ".github/workflows/app-build.yml"]
@@ -68,8 +69,13 @@ jobs:
         run: |
           flutter build apk --release --dart-define-from-file=/tmp/fb.json --build-number=${{ github.run_number }}
           cp build/app/outputs/flutter-apk/app-release.apk ../twsa.apk
-      - uses: actions/upload-artifact@v4
-        with: {name: android, path: twsa.apk}
+      - name: 上傳到私人 repo Release（只在 main）
+        if: github.ref == 'refs/heads/main'
+        env: {GH_TOKEN: "${{ secrets.DATA_REPO_TOKEN }}"}
+        run: |
+          D=lawrence124875/tw-stock-data
+          gh release view app-latest -R $D >/dev/null 2>&1 || gh release create app-latest -R $D --title "外資雷達（最新版）" --notes "建置中" || true
+          gh release upload app-latest twsa.apk -R $D --clobber
 
   ios:
     needs: [test, config]
@@ -85,22 +91,23 @@ jobs:
           flutter build ios --release --no-codesign --dart-define-from-file=/tmp/fb.json --build-number=${{ github.run_number }}
           mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry ../twsa-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with: {name: ios, path: twsa-unsigned.ipa}
+      - name: 上傳到私人 repo Release（只在 main）
+        if: github.ref == 'refs/heads/main'
+        env: {GH_TOKEN: "${{ secrets.DATA_REPO_TOKEN }}"}
+        run: |
+          D=lawrence124875/tw-stock-data
+          gh release view app-latest -R $D >/dev/null 2>&1 || gh release create app-latest -R $D --title "外資雷達（最新版）" --notes "建置中" || true
+          gh release upload app-latest twsa-unsigned.ipa -R $D --clobber
 
   release:
     needs: [android, ios]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with: {path: out, merge-multiple: true}
-      - name: 更新 Release app-latest
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - name: 更新私人 repo Release 說明
+        env: {GH_TOKEN: "${{ secrets.DATA_REPO_TOKEN }}"}
         run: |
-          ls -la out
-          gh release delete app-latest -R "$GITHUB_REPOSITORY" -y --cleanup-tag 2>/dev/null || true
-          gh release create app-latest out/twsa.apk out/twsa-unsigned.ipa -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "台股外資追蹤 App（最新版 #${{ github.run_number }}）" \
-            --notes "Android：下載 twsa.apk 直接安裝。iPhone：下載 twsa-unsigned.ipa，用 Sideloadly＋免費 Apple ID 安裝（每 7 天重簽一次）。"
-          echo "下載頁：https://github.com/$GITHUB_REPOSITORY/releases/tag/app-latest" >> "$GITHUB_STEP_SUMMARY"
+          gh release edit app-latest -R lawrence124875/tw-stock-data \
+            --title "外資雷達（最新版 #${{ github.run_number }}）" \
+            --notes "Android：下載 twsa.apk 直接安裝。iPhone：下載 twsa-unsigned.ipa，用 Sideloadly＋免費 Apple ID 安裝（每 7 天重簽一次）。私人 repo：手機需先登入 GitHub 才能下載。"
+          echo "已發布到私人 repo Release app-latest" >> "$GITHUB_STEP_SUMMARY"

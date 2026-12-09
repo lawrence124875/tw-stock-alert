@@ -16,6 +16,7 @@ from ..signals import panel as SP
 
 def foreign_cost(fnet: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:
     """逐日：外資連買期間（fnet>0 連續日）累計 Σ買超股數×收盤 ÷ Σ買超股數；連買中斷後沿用上一段成本，直到新一段開始。"""
+    fnet = fnet.reindex(index=close.index, columns=close.columns)  # 欄位（代號）可能不一致
     f = fnet.fillna(0).to_numpy(float)
     c = close.ffill().to_numpy(float)
     val = np.zeros(f.shape[1])
@@ -35,7 +36,7 @@ def foreign_cost(fnet: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out, index=fnet.index, columns=fnet.columns)
 
 
-def fcost_gap(fnet: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:
+def fcost_gap(fnet: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:  # 對齊 close
     return (close / foreign_cost(fnet, close) - 1) * 100
 
 

@@ -1,5 +1,6 @@
 // 成績單：三個虛擬帳戶績效（對比 0050 持有與 200 日均線趨勢法）、上線門檻檢查清單與進度、訊號事後追蹤、
 // 真實成交紀錄對比、我的模擬。
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
@@ -18,14 +19,46 @@ class ReportPage extends StatefulWidget {
 
 class _ReportPageState extends State<ReportPage> {
   String tab = 'short';
+
+  /// 本機紀錄（真實成交、我的模擬、設定）備份到剪貼簿；重新安裝或換手機後貼回來還原
+  Future<void> _backup(BuildContext context) async {
+    final msg = ScaffoldMessenger.of(context);
+    final act = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('備份／還原本機紀錄'),
+        content: const Text('更新 App 請直接覆蓋安裝，紀錄與設定會保留。\n'
+            '若要刪除重裝或換手機：先按「備份」，把複製的文字存到記事本或傳給自己；裝好後複製那段文字，再按「還原」。\n'
+            '（虛擬帳戶與本金設定存在雲端，不受影響）'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, 'import'), child: const Text('還原')),
+          FilledButton(onPressed: () => Navigator.pop(c, 'export'), child: const Text('備份')),
+        ],
+      ),
+    );
+    try {
+      if (act == 'export') {
+        await Clipboard.setData(ClipboardData(text: await exportLocal()));
+        msg.showSnackBar(const SnackBar(content: Text('已複製備份文字，請貼到記事本保存')));
+      } else if (act == 'import') {
+        final t = (await Clipboard.getData('text/plain'))?.text ?? '';
+        final n = await importLocal(t);
+        msg.showSnackBar(SnackBar(content: Text('已還原 $n 項，重新開啟 App 後生效')));
+        setState(() {});
+      }
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text('失敗：$e')));
+    }
+  }
   @override
   Widget build(BuildContext context) => Column(children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-          child: Wrap(spacing: 8, children: [
+          child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             for (final e in {...accounts, 'real': '真實紀錄', 'mine': '我的模擬'}.entries)
               ChoiceChip(label: Text(e.value), selected: tab == e.key, onSelected: (_) => setState(() => tab = e.key)),
+            IconButton(tooltip: '備份／還原本機紀錄', icon: const Icon(Icons.backup_outlined), onPressed: () => _backup(context)),
           ]),
         ),
         Expanded(

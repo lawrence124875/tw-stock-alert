@@ -27,6 +27,13 @@
 - App：名單列顯示價位摘要、個股頁「短線／長線建議」、右上角「建議價位設定」（本機覆寫參數，選項＝回測過的組合）。
 - 待辦：tpex_valuation 端點以 live-smoke 確認；回補後看 advice/*.md 調預設參數。
 
+## 十年因子比較回測＋實戰追蹤（2026-12-09，alert PR #14/#15/#17/#18、data PR #5 已合併）
+- 程式 `backend/src/twalert/factor/`（fetch／panel／backtest／live）；參數只在私人 `params/factor.json`。
+- 資料：私人 repo `factor/panel/`：daily_<年>（全市場含下市、管理股票；fnet/tnet/fhold）、revenue_、fin_、exright_（2015–2026）。`factor-data` workflow 每年一台機器平行抓（約 1.5 小時）；可只補某些年份／種類（fyears、kinds、daily_kind=insti）。
+- 回測：`factor-backtest`（手動）→ `backtest/factor/report.md|json`、`factor/selected.json`、Firestore `twsa_backtest/factor`。驗證期分界鎖在 `factor/locked.json`（改要 --relock），每次執行記 `factor/trials.jsonl`（報告列累計組合數與驗證期被查看次數）。
+- 追蹤：`factor-live` 平日 21:30 補資料＋開／結算模擬批次 → `factor/live.md`、`factor/live/state.json`、Firestore `twsa_factor/live`；滿 3 個月產 `factor/live-eval-*.md` 並 Telegram。App：回測頁 →「因子比較回測與實戰追蹤」。
+- 踩坑：證交所漲跌價差在除息日對前日收盤（不含股利）→ 用 TWT49U／櫃買 exDailyQ 參考價；T86 2017/12 後欄名「外陸資買賣超股數(不含外資自營商)」含「自營」；MOPS 偶爾整台機器被擋（重跑該年即可）；勿把報告放 `backtest/*-report.json`（signals_bt 會誤讀）。
+
 ## App 外觀（2026-12-09）
 - 名稱定「外資雷達」（使用者選）；圖示由 `app/tool/make_icon.py` 產生（改圖改腳本再跑）；跟隨系統深色模式（`ThemeMode.system`）；首頁「今日」儀表板（`pages/home_page.dart`：資料狀態、大盤、名單前5、最新通知，使用者選的 UI 方向 A）；名單頁可切前 10／20 名（存本機，私人 params n=20）。離線可開（推播訂閱不阻塞啟動，Firestore 本機快取＋「離線中」提示條）。
 

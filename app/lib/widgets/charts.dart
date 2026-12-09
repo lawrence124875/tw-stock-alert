@@ -155,3 +155,93 @@ List<EquityPoint> parseCurve(List? raw, double capital) {
   }
   return pts;
 }
+
+DateTime ymdDate(String d) =>
+    DateTime(int.parse(d.substring(0, 4)), int.parse(d.substring(4, 6)), int.parse(d.substring(6, 8)));
+
+class AccPoint {
+  final DateTime t;
+  final double? eq, bh, trend;
+  AccPoint(this.t, this.eq, this.bh, this.trend);
+}
+
+/// 虛擬帳戶 curve: [{d, equity, bh, trend}] → 報酬率%（策略、0050 持有、200 日均線趨勢法）
+List<AccPoint> parseAccCurve(List? raw) {
+  final out = <AccPoint>[];
+  double? e0;
+  for (final c in raw ?? []) {
+    final eq = numOf(c['equity']);
+    e0 ??= eq;
+    final bh = numOf(c['bh']), tr = numOf(c['trend']);
+    out.add(AccPoint(ymdDate('${c['d']}'), eq == null || e0 == null ? null : (eq / e0 - 1) * 100,
+        bh == null ? null : (bh - 1) * 100, tr == null ? null : (tr - 1) * 100));
+  }
+  return out;
+}
+
+class AccountChart extends StatelessWidget {
+  final List<AccPoint> data;
+  const AccountChart({super.key, required this.data});
+  @override
+  Widget build(BuildContext context) {
+    if (data.length < 2) return const SizedBox(height: 60, child: Center(child: Text('資料累積中')));
+    return SizedBox(
+      height: 240,
+      child: SfCartesianChart(
+        legend: const Legend(isVisible: true, position: LegendPosition.top),
+        zoomPanBehavior: _zoom(),
+        trackballBehavior: TrackballBehavior(enable: true, activationMode: ActivationMode.longPress),
+        primaryXAxis: const DateTimeAxis(majorGridLines: MajorGridLines(width: 0)),
+        primaryYAxis: const NumericAxis(opposedPosition: true, labelFormat: '{value}%'),
+        series: [
+          LineSeries<AccPoint, DateTime>(
+              dataSource: data, xValueMapper: (e, _) => e.t, yValueMapper: (e, _) => e.eq, name: '帳戶', color: upColor),
+          LineSeries<AccPoint, DateTime>(
+              dataSource: data, xValueMapper: (e, _) => e.t, yValueMapper: (e, _) => e.bh, name: '0050 持有', color: Colors.grey),
+          LineSeries<AccPoint, DateTime>(
+              dataSource: data, xValueMapper: (e, _) => e.t, yValueMapper: (e, _) => e.trend, name: '200MA 趨勢',
+              color: Colors.blueGrey, dashArray: const <double>[4, 3]),
+        ],
+      ),
+    );
+  }
+}
+
+class SeriesPoint {
+  final DateTime t;
+  final double? v;
+  SeriesPoint(this.t, this.v);
+}
+
+/// 籌碼分頁：單一序列折線（融資、借券、大戶持股）
+class SimpleLine extends StatelessWidget {
+  final List<SeriesPoint> data;
+  final String name, unit, range;
+  const SimpleLine({super.key, required this.data, required this.name, required this.unit, required this.range});
+  @override
+  Widget build(BuildContext context) {
+    if (data.length < 2) return SizedBox(height: 50, child: Center(child: Text('$name：資料累積中')));
+    return SizedBox(
+      height: 180,
+      child: SfCartesianChart(
+        key: ValueKey('$name$range'),
+        legend: const Legend(isVisible: true, position: LegendPosition.top),
+        zoomPanBehavior: _zoom(),
+        trackballBehavior: TrackballBehavior(enable: true, activationMode: ActivationMode.longPress),
+        primaryXAxis: DateTimeAxis(
+            initialVisibleMinimum: _start(range), initialVisibleMaximum: DateTime.now(),
+            majorGridLines: const MajorGridLines(width: 0)),
+        primaryYAxis: NumericAxis(opposedPosition: true, title: AxisTitle(text: unit)),
+        series: [
+          LineSeries<SeriesPoint, DateTime>(
+              dataSource: data, xValueMapper: (e, _) => e.t, yValueMapper: (e, _) => e.v, name: name, color: upColor),
+        ],
+      ),
+    );
+  }
+}
+
+List<SeriesPoint> parseSeries(List? raw, String key) => [
+      for (final e in raw ?? [])
+        if (e[key] != null) SeriesPoint(ymdDate('${e['d']}'), numOf(e[key]))
+    ];

@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
 import '../widgets/common.dart';
+import '../widgets/help.dart';
+import 'intraday_page.dart';
 import 'stock_page.dart';
 
 class HomePage extends StatelessWidget {
-  /// 切換到底部其他分頁（1 名單、2 盤中、5 通知）
+  /// 切換到底部其他分頁（1 名單、2 探索、3 成績單、5 通知）
   final ValueChanged<int> go;
   const HomePage({super.key, required this.go});
 
@@ -15,6 +17,7 @@ class HomePage extends StatelessWidget {
     if (!firebaseReady) return const Empty('尚未連線資料庫');
     return ListView(padding: const EdgeInsets.only(bottom: 16), children: [
       _status(),
+      _light(context),
       _market(context),
       _topList(context),
       _latestNotify(context),
@@ -67,6 +70,24 @@ class HomePage extends StatelessWidget {
         },
       );
 
+  // B1 大盤風險燈號（紅黃綠）
+  Widget _light(BuildContext context) => StreamBuilder<Map<String, dynamic>?>(
+        stream: watchDoc('lists', 'short'),
+        builder: (context, s) {
+          final lt = (s.data?['market'] as Map?)?['light'] as Map?;
+          if (lt == null) return const SizedBox.shrink();
+          final c = switch ('${lt['color']}') { 'green' => Colors.green, 'red' => Colors.red, _ => Colors.amber };
+          final parts = ((lt['parts'] as Map?) ?? {}).values.map((e) => '${(e as Map)['text']}').toList();
+          return _card(context,
+              title: '大盤風險燈號',
+              child: ListTile(
+                leading: Icon(Icons.circle, color: c, size: 36),
+                title: Row(children: [Text('${lt['label']}', style: TextStyle(fontWeight: FontWeight.bold, color: c)), const Help('大盤燈號')]),
+                subtitle: Text([...parts, if (lt['valid'] != true) '（回測未達標，僅供參考，不影響分數）'].join('\n')),
+              ));
+        },
+      );
+
   Widget _market(BuildContext context) => StreamBuilder<Map<String, dynamic>?>(
         stream: watchDoc('intraday', 'latest'),
         builder: (context, s) {
@@ -76,7 +97,8 @@ class HomePage extends StatelessWidget {
           return _card(context,
               title: '大盤',
               action: '盤中',
-              onAction: () => go(2),
+              onAction: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => Scaffold(appBar: AppBar(title: const Text('盤中監控')), body: const IntradayPage()))),
               child: d == null
                   ? const Padding(padding: EdgeInsets.all(16), child: Text('交易日 09:00 後更新', style: TextStyle(color: Colors.grey)))
                   : Padding(

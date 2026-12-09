@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../advice.dart';
 import '../data.dart';
 import 'common.dart';
+import 'help.dart';
 
 const _red = Color(0xFFE53935), _green = Color(0xFF43A047);
 
@@ -74,6 +75,23 @@ class AdvicePanel extends StatelessWidget {
             '停利 ${q['tp_atr']} 倍 ATR 或歷史平均漲幅；持有滿 ${q['hold_days']} 日、'
             '外資連賣 ${q['exit_foreign_sell_days']} 日或評分跌破 ${q['exit_score']} 分即出場'),
       ),
+      if (x['fcost'] != null)
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.shield_outlined, size: 20),
+          title: labelHelp('外資成本 ${px(numOf(x['fcost']))}（現價距成本 ${pct(x['fcost_gap'])}）', term: '外資成本'),
+          subtitle: x['entry_fcost'] == null ? null : Text('依外資成本調整的進場價：≤ ${px(numOf(x['entry_fcost']))}（接近支撐再進場）'),
+        ),
+      if (x['size'] is Map)
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.pie_chart_outline, size: 20),
+          title: labelHelp('建議 ${(x['size'] as Map)['shares']} 股（約 ${money(numOf((x['size'] as Map)['amount']) ?? 0)} 元，'
+              '停損最多虧 ${money(numOf((x['size'] as Map)['risk']) ?? 0)} 元）', term: '建議股數'),
+          subtitle: (x['size'] as Map)['warn'] == null
+              ? null
+              : Text('⚠️ ${(x['size'] as Map)['warn']}', style: const TextStyle(color: Colors.orange)),
+        ),
       ListTile(
         dense: true,
         leading: const Icon(Icons.analytics_outlined, size: 20),

@@ -94,27 +94,39 @@ def publish(out: dict) -> None:
 
 
 def export_series(codes: list[str], ymd: str, days: int = 1250) -> int:
-    """App 圖表：名單內標的的每日收盤＋外資/投信買賣超（張），最多約 5 年。"""
+    """App 圖表與「籌碼」分頁：名單／持股標的的每日收盤、外資/投信買賣超（張）、融資餘額（張）、借券賣出餘額（張），
+    以及集保 400 張以上大戶持股比例（週）。最多約 5 年；一檔一份文件（只寫名單內標的）。"""
+    from ..bfactor import matrices as X
     db = store.firestore()
     ds = P.trading_days(ymd, days)
     want = set(codes)
     ser = {c: [] for c in codes}
     for d in ds:
-        rows = {}
+        rows: dict[str, dict] = {}
         for src in ("twse_insti", "tpex_insti"):
             for r in H.load(src, d):
                 c = P.code_of(r)
                 if c in want:
-                    rows[c] = r
-        for c, r in rows.items():
-            f = P._first(r, "外陸資買賣超股數(不含外資自營商)", "買賣超股數")
-            t = P._first(r, "投信買賣超股數")
-            ser[c].append({"d": d, "f": None if f is None else round(f / 1000),
-                           "t": None if t is None else round(t / 1000)})
+                    f = P._first(r, "外陸資買賣超股數(不含外資自營商)", "買賣超股數")
+                    t = P._first(r, "投信買賣超股數")
+                    rows.setdefault(c, {})["f"] = None if f is None else round(f / 1000)
+                    rows[c]["t"] = None if t is None else round(t / 1000)
+        for c, v in X.margin_day(d).items():
+            if c in want:
+                rows.setdefault(c, {})["m"] = v
+        for src in ("twse_sbl", "tpex_sbl"):
+            for r in H.load(src, d):
+                c = P.code_of(r)
+                if c in want and (v := P._first(r, "當日餘額")) is not None:
+                    rows.setdefault(c, {})["s"] = round(v / 1000)
+        for c, v in rows.items():
+            ser[c].append({"d": d, **v})
+    big = X.tdcc_weeks(ymd)
     if db is None:
         return 0
     for c, s in ser.items():
-        db.collection(store.col("stock")).document(c).set({"code": c, "updated": ymd, "flows": s})
+        b = [] if big.empty or c not in big else [{"d": k, "v": round(float(v), 2)} for k, v in big[c].dropna().items()][-260:]
+        db.collection(store.col("stock")).document(c).set({"code": c, "updated": ymd, "flows": s, "big": b})
     return len(ser)
 
 

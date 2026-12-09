@@ -2,7 +2,7 @@
 name = "twalert"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["requests", "pandas", "firebase-admin"]
+dependencies = ["requests", "pandas", "firebase-admin", "pyarrow", "lxml"]
 [project.optional-dependencies]
 dev = ["pytest"]
 [tool.setuptools.packages.find]

@@ -1,4 +1,7 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,14 +19,21 @@ Future<void> main() async {
   try {
     await initFirebase(Platform.isIOS);
     // Android 用 FCM 推播；iPhone（免費 Apple ID 側載）無推播，改看 Telegram
-    if (firebaseReady && Platform.isAndroid) {
-      await FirebaseMessaging.instance.requestPermission();
-      await FirebaseMessaging.instance.subscribeToTopic('twsa');
-    }
+    // 不等待：離線時訂閱推播會卡住，App 會停在啟動畫面
+    if (firebaseReady && Platform.isAndroid) unawaited(_setupPush());
   } catch (e) {
     debugPrint('Firebase 初始化失敗：$e');
   }
   runApp(const App());
+}
+
+Future<void> _setupPush() async {
+  try {
+    await FirebaseMessaging.instance.requestPermission();
+    await FirebaseMessaging.instance.subscribeToTopic('twsa');
+  } catch (e) {
+    debugPrint('推播訂閱失敗（可能離線）：$e');
+  }
 }
 
 class App extends StatelessWidget {
@@ -68,7 +78,10 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(titles[i])),
         body: SafeArea(
-            child: switch (i) {
+            child: Column(children: [
+          const _OfflineBar(),
+          Expanded(
+              child: switch (i) {
           0 => HomePage(go: go),
           1 => const ListsPage(),
           2 => const IntradayPage(),
@@ -76,6 +89,7 @@ class _HomeState extends State<Home> {
           4 => const BacktestPage(),
           _ => const NotifyPage(),
         }),
+        ])),
         bottomNavigationBar: NavigationBar(
           selectedIndex: i,
           onDestinationSelected: go,
@@ -89,5 +103,35 @@ class _HomeState extends State<Home> {
             NavigationDestination(icon: Icon(Icons.notifications), label: '通知'),
           ],
         ),
+      );
+}
+
+/// 離線提示：資料庫會顯示上次快取的資料
+class _OfflineBar extends StatelessWidget {
+  const _OfflineBar();
+  // 先查一次目前狀態，之後跟著網路變化更新
+  static final _stream = (() async* {
+    yield await Connectivity().checkConnectivity();
+    yield* Connectivity().onConnectivityChanged;
+  })()
+      .asBroadcastStream();
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<ConnectivityResult>>(
+        stream: _stream,
+        builder: (context, s) {
+          final r = s.data;
+          if (r == null || !r.every((e) => e == ConnectivityResult.none)) return const SizedBox.shrink();
+          final cs = Theme.of(context).colorScheme;
+          return Container(
+            width: double.infinity,
+            color: cs.tertiaryContainer,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(children: [
+              Icon(Icons.cloud_off, size: 16, color: cs.onTertiaryContainer),
+              const SizedBox(width: 8),
+              Text('離線中，顯示上次更新的資料', style: TextStyle(fontSize: 13, color: cs.onTertiaryContainer)),
+            ]),
+          );
+        },
       );
 }

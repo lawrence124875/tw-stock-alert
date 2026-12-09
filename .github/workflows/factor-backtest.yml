@@ -1,0 +1,29 @@
+name: factor-backtest
+# 十年因子比較回測（前 7 年找參數、後 3 年驗證）。設定在私人 repo params/factor.json。
+# 結果只寫私人 repo backtest/factor/ 與 Firestore；本日誌不印績效。
+on:
+  workflow_dispatch:
+    inputs:
+      relock: {description: "變更驗證期分界（會在報告註明）：yes/no", required: false, default: "no"}
+concurrency: {group: data-repo, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATA_DIR: ${{ github.workspace }}/data
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: python -m twalert.factor.backtest $([ "${{ inputs.relock }}" = yes ] && echo --relock)
+      - name: 存入私人資料 repo
+        working-directory: data
+        run: |
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A backtest factor && git commit -qm "factor backtest $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"
+          echo "完成，報告在私人 repo tw-stock-data/backtest/factor/report.md" >> "$GITHUB_STEP_SUMMARY"

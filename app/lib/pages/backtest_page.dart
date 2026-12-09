@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import 'factor_page.dart';
 
 class BacktestPage extends StatefulWidget {
   const BacktestPage({super.key});
@@ -20,6 +21,13 @@ class _BacktestPageState extends State<BacktestPage> {
         builder: (_, s) {
           final d = s.data;
           return ListView(children: [
+            ListTile(
+              leading: const Icon(Icons.science_outlined),
+              title: const Text('因子比較回測與實戰追蹤'),
+              subtitle: const Text('十年回測、驗證期是否仍有效、模擬與回測落差'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FactorPage())),
+            ),
             if (d == null) const Empty('訊號回測每週六更新，尚無報表') else ..._signals(d),
             StreamBuilder<Map<String, dynamic>?>(stream: watchDoc('strategy', 'health'), builder: (_, h) => _health(h.data)),
             StreamBuilder<Map<String, dynamic>?>(stream: watchDoc('backtest', 'alloc'), builder: (_, a) => _alloc(a.data)),

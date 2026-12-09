@@ -1,0 +1,72 @@
+name: factor-data
+# 因子回測用歷史面板：每年一個平行工作（不同機器、不同 IP，避免被證交所限速），完成後合併存入私人 repo factor/panel/。
+# 只印筆數與缺漏，不印績效。
+on:
+  workflow_dispatch:
+    inputs:
+      years: {description: "日資料年份 JSON 陣列，例 [2024,2025]（空白=2015–今年）", required: false}
+      fund: {description: "也抓月營收與季報（yes/no）", required: false, default: "yes"}
+  push:
+    branches: [claude/project-thread-hfaoxz]
+    paths: [.github/workflows/factor-data.yml]
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: {years: "${{ steps.p.outputs.years }}", fyears: "${{ steps.p.outputs.fyears }}", fund: "${{ steps.p.outputs.fund }}"}
+    steps:
+      - id: p
+        env: {IN_Y: "${{ inputs.years }}", IN_F: "${{ inputs.fund }}"}
+        run: |
+          y=$(TZ=Asia/Taipei date +%Y)
+          echo "years=${IN_Y:-$(python3 -c "print(list(range(2015,$y+1)))")}" >> "$GITHUB_OUTPUT"
+          echo "fyears=$(python3 -c "print(list(range(2014,$y+1)))")" >> "$GITHUB_OUTPUT"
+          [ "${{ github.event_name }}" = push ] && IN_F=no; echo "fund=${IN_F:-yes}" >> "$GITHUB_OUTPUT"
+  daily:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy: {fail-fast: false, max-parallel: 12, matrix: {year: "${{ fromJSON(needs.plan.outputs.years) }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: |
+          args=(daily --year ${{ matrix.year }})
+          [ "${{ matrix.year }}" = 2015 ] && args+=(--start 2015-10-01)
+          python -m twalert.factor.fetch "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "panel-daily-${{ matrix.year }}", path: factor/panel/, if-no-files-found: ignore, retention-days: 7}
+  fund:
+    needs: plan
+    if: needs.plan.outputs.fund == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: {fail-fast: false, max-parallel: 4, matrix: {year: "${{ fromJSON(needs.plan.outputs.fyears) }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e backend
+      - run: |
+          [ ${{ matrix.year }} -ge 2015 ] && python -m twalert.factor.fetch revenue --year ${{ matrix.year }} || true
+          python -m twalert.factor.fetch fin --year ${{ matrix.year }} || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "panel-fund-${{ matrix.year }}", path: factor/panel/, if-no-files-found: ignore, retention-days: 7}
+  save:
+    needs: [daily, fund]
+    if: always()
+    runs-on: ubuntu-latest
+    concurrency: {group: data-repo, cancel-in-progress: false}
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: lawrence124875/tw-stock-data, token: "${{ secrets.DATA_REPO_TOKEN }}", path: data}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "panel-*", path: data/factor/panel, merge-multiple: true}
+      - working-directory: data
+        run: |
+          ls factor/panel | tee -a "$GITHUB_STEP_SUMMARY"
+          git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A factor && git commit -qm "factor panel $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"

@@ -52,6 +52,13 @@ def build(ymd: str, p: P.Panel | None = None) -> dict | None:
         if code in units and len(units) > k and pd.notna(units[code].iloc[-1]) and pd.notna(units[code].iloc[-1 - k]):
             f["units_chg"] = float((units[code].iloc[-1] / units[code].iloc[-1 - k] - 1) * 100)
         n = nav.get(code) or {}
+        if "units_chg" not in f:  # 上市 ETF 單位數：用每日存檔的 ETF 淨值資料（etf_nav「單位數」）往前比
+            ds = H.dates("etf_nav", ymd)
+            if len(ds) > k:
+                old = {str(r.get("代號")): r for r in H.load("etf_nav", ds[-1 - k])}.get(code) or {}
+                u1, u0 = to_num(n.get("單位數")), to_num(old.get("單位數"))
+                if u1 and u0:
+                    f["units_chg"] = (u1 / u0 - 1) * 100
         if (pr := to_num(n.get("折溢價%"))) is not None:
             f["premium"] = pr
         sym = meta.get("index")

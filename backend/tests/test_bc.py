@@ -60,6 +60,8 @@ def test_foreign_cost():
     c = pd.DataFrame({"a": [10, 20, 30, 30, 40]}, dtype=float)
     fc = X.foreign_cost(f, c)["a"].tolist()
     assert fc[1] == 15 and fc[3] == 15 and fc[4] == 40
+    c2 = c.assign(b=[1.0] * 5)          # close 多一檔、fnet 沒有 → 對齊不報錯
+    assert X.foreign_cost(f, c2)["b"].isna().all()
 
 
 def test_market_light():

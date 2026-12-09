@@ -26,7 +26,17 @@ def cfg_all() -> dict:
     return a
 
 
+def clean(obj):
+    """numpy 型別 → 原生型別（Firestore 不收 numpy.bool_ 等）。"""
+    import json
+
+    import numpy as np
+    conv = lambda o: o.item() if isinstance(o, np.generic) else str(o)
+    return json.loads(json.dumps(obj, default=conv))
+
+
 def fs_set(doc: str, obj: dict) -> None:
+    obj = clean(obj)
     db = store.firestore()
     if db is not None:
         db.collection(store.col("advice")).document(doc).set(obj)
@@ -38,6 +48,7 @@ def short_bt(end: str) -> dict:
     p = P.build(ds)
     r = S.backtest(p, cfg, q, WARMUP)
     r["end"], r["params"] = end, S.params_public(q)
+    r = clean(r)
     H.write_json("advice/short_bt.json", r)
     (H.root() / "advice" / "short_bt.md").write_text(short_md(r), "utf-8")
     print(f"短線回測完成：{r['signals']} 個訊號、{len(r['grid'])} 組參數（結果在私人 repo advice/short_bt.md）")
@@ -71,6 +82,7 @@ def short_today(ymd: str | None) -> dict:
     out = {"date": ymd, "params": S.params_public(q), "items": items,
            "bt": None if not bt else {k: bt[k] for k in ("from", "to", "valid_from", "signals", "grid_keys", "grid", "end")}
            | {"base": {k: bt["base"][k] for k in ("all", "by_kind", "by_bucket", "by_exit")}}}
+    out = clean(out)
     H.write_json("advice/short/latest.json", out)
     fs_set("short", out)
     print(f"短線建議價位：{len(items)} 檔")
@@ -147,6 +159,7 @@ def long_run(ymd: str | None) -> dict:
            "bt": {"stock": {"universe": len(own_s), "grid_keys": list(L.STOCK_GRID), "grid": sgrid,
                             "note": "宇宙為今日仍上市者（有存活者偏差）"},
                   "etf": {"universe": len(own_e), "grid_keys": list(L.ETF_GRID), "grid": egrid}}}
+    out = clean(out)
     H.write_json("advice/long.json", out)
     fs_set("long", out)
     print(f"長線建議：個股 {len(stocks)}、ETF {len(etfs)}；回測宇宙 個股 {len(own_s)}、ETF {len(own_e)}")

@@ -1,5 +1,5 @@
 name: strategy-weekly
-# 每週六 10:00（台北）：訊號回測（模組4）＋策略健康度與參數建議（模組8）
+# 每週六 10:00（台北）：訊號回測（模組4）＋策略健康度與參數建議（模組8）＋建議價位回測
 on:
   schedule: [{cron: "0 2 * * 6"}]
   workflow_dispatch:
@@ -25,9 +25,13 @@ jobs:
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e backend
       - run: python -m twalert.backtest.signals_bt && python -m twalert.strategy.maintain
+      - name: 建議價位回測（短線 ATR 參數比較、長線個股／ETF）
+        if: always()
+        continue-on-error: true
+        run: python -m twalert.advice.run short-bt && python -m twalert.advice.run short && python -m twalert.advice.run long
       - name: 存入私人資料 repo
         if: always()
         working-directory: data
         run: |
           git config user.name "twalert-bot"; git config user.email "actions@users.noreply.github.com"
-          git add -A backtest params/suggested 2>/dev/null || true; git commit -qm "strategy $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"
+          for d in backtest params/suggested advice; do [ ! -d "$d" ] || git add -A "$d"; done; git commit -qm "strategy $(TZ=Asia/Taipei date +%F)" && { for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; sleep $((i*10)); done; } || echo "無變更"

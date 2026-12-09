@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data.dart';
+import '../widgets/advice_view.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 
@@ -54,30 +55,7 @@ class _StockPageState extends State<StockPage> {
         if (det.isNotEmpty) section('指標明細'),
         for (final d in det) ListTile(dense: true, leading: const Icon(Icons.check_circle_outline, size: 18), title: Text(d)),
         for (final n in notes) ListTile(dense: true, leading: const Icon(Icons.warning_amber, color: Colors.orange, size: 18), title: Text(n)),
-        StreamBuilder<Map<String, dynamic>?>(
-          stream: watchDoc('backtest', 'signals'),
-          builder: (_, s) {
-            final adv = (s.data?['advice'] as List? ?? []).where((a) => a['code'] == x['code']).toList();
-            if (adv.isEmpty) return const SizedBox.shrink();
-            final a = adv.first;
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              section('建議進出場（依回測）'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                  Stat('進場參考', '${a['entry']}'),
-                  Stat('停損', '${a['stop']}', color: const Color(0xFF43A047)),
-                  Stat('停利', '${a['target']}', color: const Color(0xFFE53935)),
-                ]),
-              ),
-              ListTile(
-                dense: true,
-                title: Text('同分數級距歷史：5 日勝率 ${a['hist_win_5d'] ?? '-'}%、平均 ${pct(a['hist_avg_5d'])}'),
-                subtitle: Text('20 日勝率 ${a['hist_win_20d'] ?? '-'}%、平均 ${pct(a['hist_avg_20d'])}'),
-              ),
-            ]);
-          },
-        ),
+        AdvicePanel(code: '${x['code']}'),
         const Padding(
           padding: EdgeInsets.all(16),
           child: Text('僅供研究參考，非投資建議。App 不會下單。', style: TextStyle(fontSize: 12, color: Colors.grey)),

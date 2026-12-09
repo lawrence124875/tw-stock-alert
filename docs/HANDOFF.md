@@ -20,6 +20,13 @@
 4. 待補來源：ETF 費用率／追蹤誤差（無免費結構化來源，長期名單暫不計）、ETF 成分股與 MSCI 調整、法說會、上櫃借券與外資持股。ETF「成分股外資動向」暫以大盤外資與 ETF 本身外資買超代替。
 5. iOS：未簽章 IPA 以 Sideloadly＋免費 Apple ID 安裝，7 天需重簽；iPhone 無推播，看 Telegram 與 App 通知紀錄頁。
 
+## 建議價位（2026-12-09，本串分支 claude/project-thread-f936ln）
+- 後端 `twalert/advice/`：`short.py`（ATR 進出場＋參數格點回測）、`long_plan.py`（個股估值分批／加碼／減碼、ETF 定期定額＋均線）、`valuation.py`（估值月資料、ROE、月營收）、`run.py`（short／short-bt／long）。參數在私人 `params/advice.json`。
+- 排程：`data-daily` 每日跑 short；`strategy-weekly` 跑 short-bt＋long；`valuation-backfill` 手動回補每月估值（2015 起）。
+- ROE、月營收優先讀因子回測串的 `factor/panel/{fin,revenue}_*.parquet`，沒有時 ROE 用 PB÷PE 推估。
+- App：名單列顯示價位摘要、個股頁「短線／長線建議」、右上角「建議價位設定」（本機覆寫參數，選項＝回測過的組合）。
+- 待辦：tpex_valuation 端點以 live-smoke 確認；回補後看 advice/*.md 調預設參數。
+
 ## App 外觀（2026-12-09）
 - 名稱定「外資雷達」（使用者選）；圖示由 `app/tool/make_icon.py` 產生（改圖改腳本再跑）；跟隨系統深色模式（`ThemeMode.system`）；首頁「今日」儀表板（`pages/home_page.dart`：資料狀態、大盤、名單前5、最新通知，使用者選的 UI 方向 A）；名單頁可切前 10／20 名（存本機，私人 params n=20）。
 

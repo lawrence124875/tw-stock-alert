@@ -8,7 +8,7 @@
 ## A/B/C 升級（2026-12-09，alert／data 分支 `claude/project-thread-cvra0o`）
 ### 剩餘待辦（完成即刪）
 - 使用者：刪公開 repo 的 `app-latest` release（APK/IPA 已改放私人 repo；session 無刪 release 權限）。
-- 排程：本 repo 內建 schedule 從未觸發（event=schedule 0 次，至 12/9 10:20 UTC）。備援 `scheduler.yml`＋`.github/scripts/dispatch_due.py`：外部 cron-job.org 每 15 分鐘 dispatch scheduler，它讀各 workflow 自己的 cron 補跑；已有執行就略過。待使用者建 PAT（Actions 寫入，限 tw-stock-alert）並設 cron-job.org。
+- 排程：GitHub 內建 schedule 嚴重延遲（12/9 16:30 那次拖到隔天 07:37）。備援：cron-job.org 每 15 分鐘 dispatch `scheduler.yml`（`.github/scripts/dispatch_due.py` 讀各 workflow cron 補跑，已有未取消的執行就略過）；各時間敏感 workflow 開頭 `ontime.py` 延遲超過 10 分鐘就自我取消。12/10 使用者已設好 cron-job.org，待確認實跑。
 - 回補：main 上 dispatch `data-backfill` years=2016-2025（每年一機平行，含 twse_foreign_hold、融資融券、上櫃借券／外資持股、處置／注意）；完成後跑 `b-eval`（新因子十年回測，結果＝固定評分方式）、`strategy-weekly`（含 walk-forward）。
 - 使用者確認：`themes-check`（mode=check）產出私人 `themes/check.md` 的「有疑問」清單；每季 suggest 的新成員確認後才加進 `params/themes.json`。
 - 驗收：各排程在 main 實跑一次並讀摘要（app-build 在 main 出 APK/IPA 已完成 12/9）。

@@ -3,7 +3,7 @@
 import datetime as dt, glob, json, os, re, subprocess, sys
 
 WINDOW = int(os.environ.get("WINDOW", "15"))
-REPO = os.environ["GITHUB_REPOSITORY"]
+REPO = os.environ.get("GITHUB_REPOSITORY", "")
 EXTRA = {("data-daily.yml", "0 10 * * 1-5"): {"retry": "true"}}
 
 
@@ -39,8 +39,8 @@ def gh(*a):
 
 
 def ran_since(wf, since):
-    r = gh("api", f"repos/{REPO}/actions/workflows/{wf}/runs?per_page=5&created=>={since:%Y-%m-%dT%H:%M:%SZ}",
-           "--jq", ".total_count")
+    r = gh("api", f"repos/{REPO}/actions/workflows/{wf}/runs?per_page=10&created=>={since:%Y-%m-%dT%H:%M:%SZ}",
+           "--jq", '[.workflow_runs[]|select(.conclusion!="cancelled")]|length')
     return r.returncode == 0 and r.stdout.strip() not in ("", "0")
 
 

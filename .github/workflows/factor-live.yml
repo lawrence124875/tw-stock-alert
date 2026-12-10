@@ -2,7 +2,8 @@ name: factor-live
 # 因子實戰追蹤：每個交易日 21:30（台北）補當日資料 → 開／結算模擬批次 → factor/live.md、App 實戰追蹤頁；
 # 滿 3 個月自動產出評估報告並 Telegram 通知。日誌不印績效。
 on:
-  schedule: [{cron: "30 13 * * 1-5"}]
+  # GitHub 排程常延遲或漏跑 → 一天排三次，重複執行不會重複開單
+  schedule: [{cron: "30 13 * * 1-5"}, {cron: "0 16 * * 1-5"}, {cron: "0 1 * * 2-6"}]
   workflow_dispatch:
 concurrency: {group: data-repo, cancel-in-progress: false}
 permissions: {contents: read, actions: write}

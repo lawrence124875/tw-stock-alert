@@ -7,11 +7,9 @@
 
 ## A/B/C 升級（2026-12-09，alert／data 分支 `claude/project-thread-cvra0o`）
 ### 剩餘待辦（完成即刪）
-- 使用者：刪公開 repo 的 `app-latest` release（APK/IPA 已改放私人 repo；session 無刪 release 權限）。
-- 排程：GitHub 內建 schedule 嚴重延遲（12/9 16:30 那次拖到隔天 07:37）。備援：cron-job.org 每 15 分鐘 dispatch `scheduler.yml`（`.github/scripts/dispatch_due.py` 讀各 workflow cron 補跑，已有未取消的執行就略過）；各時間敏感 workflow 開頭 `ontime.py` 延遲超過 10 分鐘就自我取消。12/10 使用者已設好 cron-job.org，待確認實跑。
-- 回補：main 上 dispatch `data-backfill` years=2016-2025（每年一機平行，含 twse_foreign_hold、融資融券、上櫃借券／外資持股、處置／注意）；完成後跑 `b-eval`（新因子十年回測，結果＝固定評分方式）、`strategy-weekly`（含 walk-forward）。
-- 使用者確認：`themes-check`（mode=check）產出私人 `themes/check.md` 的「有疑問」清單；每季 suggest 的新成員確認後才加進 `params/themes.json`。
-- 驗收：各排程在 main 實跑一次並讀摘要（app-build 在 main 出 APK/IPA 已完成 12/9）。
+- 排程：GitHub 內建 schedule 嚴重延遲（12/9 16:30 那次拖到隔天 07:37）。備援：cron-job.org 每 15 分鐘 dispatch `scheduler.yml`（`.github/scripts/dispatch_due.py` 讀各 workflow cron 補跑，已有未取消的執行就略過）；各時間敏感 workflow 開頭 `ontime.py` 延遲超過 10 分鐘就自我取消。12/10 起 cron-job.org 運作中（intraday 每 15 分鐘準時）。
+- 使用者確認：私人 `themes/check.md` 疑問清單（12/10 已回報，重點 2330／2412 在資安、3711 在矽光子）；確認後改 `params/themes.json`。每季 suggest 新成員同樣確認後才加。
+- 驗收：經 scheduler 準時實跑並讀摘要：premarket、data-daily（16:30＋18:00 補跑）、weekly-report（週六）、strategy-weekly、keepalive（每月）。intraday、b-eval、strategy-weekly 手動、app-build 已通過（12/10）。
 ### 架構（新增）
 - 成本 `costs.py`：法定費率在 config；折扣、最低手續費（整股／零股）、滑價在私人 `params/costs.json`。signals_bt 報告並列扣前／扣後＋walk-forward（`params/backtest.json` walk_forward）。
 - 虛擬帳戶 `accounts/`（book 零股成交、report 報表、bench 0050 持有／200MA、gate 上線門檻、track 事後追蹤、run 每日）：參數 `params/accounts.json`、`gate.json`；狀態 `paper/accounts/<帳戶>.json`、每日輸入按月 `paper/accounts/log/*.jsonl`（改本金重播用）；Firestore `twsa_accounts/{short,long,us_etf}`、`twsa_report/latest`。App 改本金寫 `twsa_settings/accounts`（規則只允許三個數字欄位，firebase-setup 已套用）。盤中成交記在 `twsa_intraday/<日期>.fills`。
@@ -62,7 +60,7 @@
 - App：`app/`（Flutter 3.50，material_ui 套件、syncfusion 圖表；K 線從 Yahoo、法人從 Firestore；「我的模擬」存手機本機）。`app-build` 由服務帳戶產生 Firebase 用戶端設定（`--dart-define-from-file`，不進 repo），Android 簽章金鑰存私人 repo `_setup/`，產物只在 main 直接上傳到私人 repo tw-stock-data 的 Release `app-latest`（不放公開 repo Release／Artifacts；用 DATA_REPO_TOKEN）。
 
 ## 下一串提示詞
-「接續 tw-stock-alert＋tw-stock-data，先讀 lc-lab-hub 總部規則再讀 docs/HANDOFF.md。處理「A/B/C 升級 → 剩餘待辦」：確認 10 年回補完成後跑 b-eval 與 strategy-weekly，讀 Actions 摘要確認 data-daily（含 18:00 補跑）／intraday／premarket／weekly-report／keepalive 在 main 正常，回報 themes-check 疑問清單。測試交給 Actions 只回報摘要。」
+「接續 tw-stock-alert＋tw-stock-data，先讀 lc-lab-hub 總部規則再讀 docs/HANDOFF.md。處理「A/B/C 升級 → 剩餘待辦」：讀 Actions 摘要確認 premarket／data-daily（含 18:00 補跑）／weekly-report 經 scheduler 準時跑；使用者回覆題材疑問後改 params/themes.json。測試交給 Actions 只回報摘要。」
 
 ## 標普過濾＋配置/趨勢回測（2026-12-08，alert PR #2、data PR #1 已合併）
 - 新來源 `sp500`（Yahoo ^GSPC，非關鍵）；打折級距在私人 `params/sp500_filter.json`（tiers），無檔不打折。

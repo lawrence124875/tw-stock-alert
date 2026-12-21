@@ -79,7 +79,11 @@ def main(argv=None) -> int:
         return 0
     items = lst["stocks"] + lst["etfs"]
     keys = [Q.key(x["code"], x.get("market", "")) for x in items] + ["tse_t00.tw", "tse_2330.tw"]
-    quotes = Q.mis(keys)
+    try:
+        quotes = Q.mis(keys)
+    except Exception as e:  # 證交所 MIS 暫時異常：本輪略過，排程 15 分鐘後再試，不算失敗
+        print(f"[mis] 暫時無法取得報價，本輪略過：{str(e)[:160]}")
+        return 0
     tw = quotes.get("t00") or {}
     if tw.get("date") != now.strftime("%Y%m%d"):
         print(f"今日非交易日（MIS 日期 {tw.get('date')}），結束")

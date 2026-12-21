@@ -1,8 +1,10 @@
 """盤中報價：證交所基本市況報導（MIS，約 5 秒更新）、期交所行情、Yahoo 美股（含盤前盤後）。"""
 from __future__ import annotations
 
+import time
+
 from ..data.guard import to_num
-from ..data.http import get
+from ..data.http import FetchError, get
 
 MIS = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp"
 TAIFEX = "https://mis.taifex.com.tw/futures/api/getQuoteList"
@@ -25,9 +27,20 @@ def mis(keys: list[str]) -> dict[str, dict]:
     """keys 例：tse_2330.tw、otc_6488.tw、tse_t00.tw（加權指數）。"""
     out = {}
     for i in range(0, len(keys), 40):
-        j = get(MIS, params={"ex_ch": "|".join(keys[i:i + 40]), "json": "1", "delay": "0"}).json()
-        out.update(parse_mis(j))
+        out.update(parse_mis(_mis_json("|".join(keys[i:i + 40]))))
     return out
+
+
+def _mis_json(ex_ch: str, tries: int = 3) -> dict:
+    """MIS 偶爾回非 JSON（維護頁／限流）或斷線：退避重試，仍失敗才丟 FetchError。"""
+    err = None
+    for n in range(tries):
+        try:
+            return get(MIS, params={"ex_ch": ex_ch, "json": "1", "delay": "0"}).json()
+        except (ValueError, FetchError) as e:  # JSONDecodeError 是 ValueError 子類
+            err = e
+            time.sleep(10 * (n + 1))
+    raise FetchError(f"MIS 連續 {tries} 次失敗：{str(err)[:120]}")
 
 
 def key(code: str, market: str) -> str:

@@ -72,4 +72,5 @@
 ## 模組1 備忘
 - 14 來源實測成功（2026-12-07，CI `live-smoke`）。異常 → `data_ok=False`（模組2+ 必須讀 Firestore `twsa_meta/latest.data_ok`，False 不發建議）＋Telegram。
 - 存放：私人 repo `raw/<來源>/<年>/<日期>.csv.gz`、`raw/_health/history.jsonl`；Firestore（與 english-learning-app 等共用專案）一律加前綴 `twsa_`：`twsa_health/<日期>`、`twsa_meta/latest`；原始資料預設不進 Firestore（`FS_RAW=1` 才寫），省共用免費額度。後續模組新增 collection 也要用 `store.col()`。
+- 本益比／殖利率（上市、上櫃）16:30 尚未公布 → `lag=True` 取前一交易日；連線失敗的來源全部抓完後等 60 秒再補抓一次。
 - 踩坑：台銀匯率網站有機器人驗證 → 改期交所 `dailyFXRateDown`；上櫃月營收端點是 `mopsfin_t187ap05_O`；本機雲端環境連不到證交所，實測一律靠 Actions；`gh api .../actions/jobs/<id>/logs` 可讀日誌。

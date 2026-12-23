@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 import traceback
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -14,6 +15,8 @@ from .sources import BY_NAME, SOURCES, Source
 
 TZ = ZoneInfo("Asia/Taipei")
 SECRETS = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "FIREBASE_SERVICE_ACCOUNT", "DATA_REPO_TOKEN")
+
+RETRY_WAIT = 60  # 秒；全部抓完後，連線失敗的來源再補抓一次前的等待
 
 
 def fetch_lagged(s: Source, d: date, tries: int = 5) -> list[dict] | None:
@@ -73,6 +76,12 @@ def daily(d: date, names: list[str] | None = None, ping: bool = False) -> int:
         if s.name not in results:
             results[s.name] = run_source(s, d, hist)
             print(f"{s.name}: {results[s.name]}")
+    failed = [s for s in srcs if any("抓取失敗" in i for i in results[s.name]["issues"])]
+    if failed:  # 對方網站暫時斷線：等一下再補抓一次，仍失敗才算異常
+        time.sleep(RETRY_WAIT)
+        for s in failed:
+            results[s.name] = run_source(s, d, hist)
+            print(f"補抓 {s.name}: {results[s.name]}")
     data_ok = all(results[s.name]["ok"] for s in srcs if s.critical and s.name in results)
     rec = {"date": ymd, "holiday": False, "data_ok": data_ok, "sources": results,
            "run_at": datetime.now(TZ).isoformat(timespec="seconds")}

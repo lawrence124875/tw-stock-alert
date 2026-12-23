@@ -60,6 +60,7 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     sent = []
     monkeypatch.setattr(run, "telegram", lambda t: sent.append(t))
+    monkeypatch.setattr(run, "RETRY_WAIT", 0)
     good = [{"證券代號": str(i), "公司代號": str(i), "身份別": "外資", "幣別": "USD",
              "全體外資及陸資持股比率": "10", "日期": "2026-12-04", "漲跌幅": "0.5"} for i in range(1000)]
     srcs = [sources.Source(s.name, s.label, lambda d, g=good: g, s.rule, s.critical, s.history)
@@ -120,3 +121,26 @@ def test_fetch_lagged():
     assert run.fetch_lagged(s, date(2026, 12, 8)) == [{"a": 1, "資料日期": "20261207"}]
     calls.clear()
     assert run.fetch_lagged(s, date(2026, 12, 7)) == [{"a": 1, "資料日期": "20261207"}]
+
+
+def test_valuation_lagged():
+    """本益比晚間才公布：16:30 取前一交易日，不報異常。"""
+    assert sources.BY_NAME["twse_valuation"].lag and sources.BY_NAME["tpex_valuation"].lag
+
+
+def test_daily_retry_failed_source(fake, monkeypatch):
+    """連線失敗的來源補抓一次；補抓成功就不發異常通知。"""
+    srcs, sent, _ = fake
+    waits, n = [], {"n": 0}
+    monkeypatch.setattr(run.time, "sleep", waits.append)
+    s = srcs[-1]
+    orig = s.fetch
+
+    def flaky(d):
+        n["n"] += 1
+        if n["n"] == 1:
+            raise RuntimeError("Read timed out")
+        return orig(d)
+    monkeypatch.setattr(s, "fetch", flaky)
+    assert run.daily(date(2026, 12, 7)) == 0
+    assert n["n"] == 2 and waits == [run.RETRY_WAIT] and not sent

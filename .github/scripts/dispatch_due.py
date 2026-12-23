@@ -4,7 +4,7 @@ import datetime as dt, glob, json, os, re, subprocess, sys
 
 WINDOW = int(os.environ.get("WINDOW", "15"))
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
-EXTRA = {("data-daily.yml", "0 10 * * 1-5"): {"retry": "true"}}
+EXTRA = {("data-daily.yml", "30 11 * * 1-5"): {"retry": "true"}}
 
 
 def field_ok(spec, v):

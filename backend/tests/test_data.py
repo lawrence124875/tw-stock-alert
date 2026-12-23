@@ -124,7 +124,7 @@ def test_fetch_lagged():
 
 
 def test_valuation_lagged():
-    """本益比晚間才公布：16:30 取前一交易日，不報異常。"""
+    """本益比晚間才公布：抓取時未出就取前一交易日，不報異常。"""
     assert sources.BY_NAME["twse_valuation"].lag and sources.BY_NAME["tpex_valuation"].lag
 
 

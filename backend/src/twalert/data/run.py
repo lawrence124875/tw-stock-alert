@@ -146,7 +146,7 @@ def main(argv=None) -> int:
     ap.add_argument("--only", help="逗號分隔來源名稱")
     ap.add_argument("--ping", action="store_true", help="成功也發 Telegram（測試用）")
     ap.add_argument("--backfill", nargs=2, metavar=("START", "END"))
-    ap.add_argument("--need-retry", action="store_true", help="18:00 補跑判斷：今日 data_ok=False（或未跑）才回 0")
+    ap.add_argument("--need-retry", action="store_true", help="19:30 補跑判斷：今日 data_ok=False（或未跑）才回 0")
     a = ap.parse_args(argv)
     if a.need_retry:
         ymd = datetime.now(TZ).strftime("%Y%m%d")

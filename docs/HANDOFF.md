@@ -16,7 +16,7 @@
 - 風險過濾 `signals/risk.py`（處置／注意／全額交割＋`params/risk.json` 成交值門檻）。新來源：twse/tpex_margin、tpex_sbl、tpex_foreign_hold、twse_punish/notice、tpex_disposal/attention、twse/tpex_cmode、tdcc（週）、etf_nav、mops_conf、tpex_exright。重複欄名：最後一個保留原名、前面加 `_1`（MI_MARGN 融資＝`今日餘額_1`）。
 - B：`bfactor/`（matrices 新因子、market 大盤燈號、evaluate 十年回測）；`score.B_KEYS` 只有 `factor/b_eval.json` valid 才計分，否則明細標「（參考）」。燈號參數 `params/market.json`（apply 只在回測有效時打折）。
 - C：`signals/explore.py`（全市場評分按產業打包 `twsa_market/<產業>`＋`_index`；題材熱度 `twsa_lists/themes`）、`signals/us_etf.py`（`params/us_etf.json`，`twsa_lists/us_etf`，台股 ETF 名單排除）、`signals/themes_check.py`（MOPS 主要業務核對／每季建議）、`notify/weekly.py`（週六週報）。通知分級：`params/notify.json` min_score 以上才推 Telegram，盤後摘要合併盤中已通知者。部位大小：`params/advice.json` short.risk_pct、max_industry_pct、fcost_buffer。
-- 流程：`keepalive`（每月提交＋重新啟用被停用排程）、`notify-failure`（任何 workflow 失敗 → Telegram，workflow_run 集中處理）、data-daily 18:00 補跑（`--need-retry`）、factor-live 當年度改按月切檔 `daily_<年>m<月>.parquet`。
+- 流程：`keepalive`（每月提交＋重新啟用被停用排程）、`notify-failure`（任何 workflow 失敗 → Telegram，workflow_run 集中處理）、data-daily 19:30 補跑（`--need-retry`）、factor-live 當年度改按月切檔 `daily_<年>m<月>.parquet`。
 - App：底部「今日／名單／探索／成績單／回測／通知」，盤中改由首頁「大盤」卡進入；指標「?」說明在 `widgets/help.dart`。
 
 ## 架構變更（使用者補充，優先於規格書）
@@ -51,7 +51,7 @@
 - 名稱定「外資雷達」（使用者選）；圖示由 `app/tool/make_icon.py` 產生（改圖改腳本再跑）；跟隨系統深色模式（`ThemeMode.system`）；首頁「今日」儀表板（`pages/home_page.dart`：資料狀態、大盤、名單前5、最新通知，使用者選的 UI 方向 A）；名單頁可切前 10／20 名（存本機，私人 params n=20）。離線可開（推播訂閱不阻塞啟動，Firestore 本機快取＋「離線中」提示條）。
 
 ## 模組2–8 與 App 架構（2026-12-08）
-- 每日 16:30 `data-daily`：抓資料 → `twalert.signals.run`（短線名單＋標普過濾 → 自動模擬交易 → App 圖表資料 `twsa_stock/<代號>` → 盤後摘要）。
+- 每日 18:00（12/23 由 16:30 改，等本益比公布；19:30 補跑） `data-daily`：抓資料 → `twalert.signals.run`（短線名單＋標普過濾 → 自動模擬交易 → App 圖表資料 `twsa_stock/<代號>` → 盤後摘要）。
 - 08:30 `premarket`：昨晚美股、用最新標普重算買進分數、事件日曆（`twsa_meta/events`）。
 - 09:00–13:30 每 15 分 `intraday`：名單分數 ≥ 門檻且盤中確認數達標 → 推播（同檔一天一次，記在 `twsa_intraday/<日期>`）。
 - 每季 `long-list`；每週六 `strategy-weekly`（訊號回測＋健康度／參數建議 → `params/suggested/`，使用者跑 `adopt-params` 採用）；每週一 09:00 `weekly-health`（Telegram 摘要，不需 Claude）。
@@ -72,5 +72,5 @@
 ## 模組1 備忘
 - 14 來源實測成功（2026-12-07，CI `live-smoke`）。異常 → `data_ok=False`（模組2+ 必須讀 Firestore `twsa_meta/latest.data_ok`，False 不發建議）＋Telegram。
 - 存放：私人 repo `raw/<來源>/<年>/<日期>.csv.gz`、`raw/_health/history.jsonl`；Firestore（與 english-learning-app 等共用專案）一律加前綴 `twsa_`：`twsa_health/<日期>`、`twsa_meta/latest`；原始資料預設不進 Firestore（`FS_RAW=1` 才寫），省共用免費額度。後續模組新增 collection 也要用 `store.col()`。
-- 本益比／殖利率（上市、上櫃）16:30 尚未公布 → `lag=True` 取前一交易日；連線失敗的來源全部抓完後等 60 秒再補抓一次。
+- 本益比／殖利率（上市、上櫃）約 18:00 才公布，未出時`lag=True` 取前一交易日；連線失敗的來源全部抓完後等 60 秒再補抓一次。
 - 踩坑：台銀匯率網站有機器人驗證 → 改期交所 `dailyFXRateDown`；上櫃月營收端點是 `mopsfin_t187ap05_O`；本機雲端環境連不到證交所，實測一律靠 Actions；`gh api .../actions/jobs/<id>/logs` 可讀日誌。

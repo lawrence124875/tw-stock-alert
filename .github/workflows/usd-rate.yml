@@ -1,0 +1,54 @@
+name: usd-rate
+# 台銀美金即期匯率：平日台北 9:07–16:07 每小時讀一次，送早報、晚報與 33.00 門檻通知到 Telegram（沿用本 repo 機器人）。
+# 狀態（當日高低、前一日收盤、已通知與否、連續失敗次數）存在 Actions cache。公開日誌只印牌告數字。
+on:
+  schedule:
+    - cron: '7 1-8 * * 1-5'   # 台北 09:07–16:07，週一到週五
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: auto（照規則送）或 test（只檢查讀得到，不送）
+        required: true
+        default: test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: usd-rate
+  cancel-in-progress: false
+
+jobs:
+  rate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: 取回狀態
+        uses: actions/cache/restore@v4
+        with:
+          path: .fx-state
+          key: fx-state-${{ github.run_id }}
+          restore-keys: fx-state-
+      - name: 讀台銀牌告
+        env:
+          MODE: ${{ inputs.mode || 'auto' }}
+          OUT_FILE: ${{ runner.temp }}/fx-msg.txt
+        run: python3 .github/scripts/usd_rate.py
+      - name: 送 Telegram
+        env:
+          T: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          C: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PLAIN_FILE: ${{ runner.temp }}/fx-msg.txt
+        run: |
+          [ -s "$PLAIN_FILE" ] || { echo "這輪沒有要送的"; exit 0; }
+          pip install -q cryptography
+          python3 .github/scripts/telegram_relay.py
+      - name: 存狀態
+        if: (inputs.mode || 'auto') != 'test'
+        uses: actions/cache/save@v4
+        with:
+          path: .fx-state
+          key: fx-state-${{ github.run_id }}

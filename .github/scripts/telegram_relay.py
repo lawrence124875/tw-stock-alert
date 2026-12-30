@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""解密 PAYLOAD（X25519 + AES-GCM）後用 TELEGRAM_BOT_TOKEN 送到 TELEGRAM_CHAT_ID。MODE=pubkey 只印公鑰。日誌不印內容。"""
+"""解密 PAYLOAD（X25519 + AES-GCM）後用 TELEGRAM_BOT_TOKEN 送到 TELEGRAM_CHAT_ID。MODE=pubkey 只印公鑰。
+PLAIN_FILE 有值時直接送該檔內容（本 repo 自己產生的公開資料用，例如匯率）。日誌不印內容。"""
 import os, sys, json, zlib, base64, hashlib, urllib.request, urllib.parse
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
@@ -13,6 +14,9 @@ if os.environ.get('MODE') == 'pubkey':
     pub = priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     print('RELAY_PUBKEY=' + base64.b64encode(pub).decode()); sys.exit(0)
 try:
+  if os.environ.get('PLAIN_FILE'):
+    msg = open(os.environ['PLAIN_FILE'], encoding='utf-8').read()
+  else:
     raw = base64.b64decode(os.environ.get('PAYLOAD', ''))
     eph = X25519PublicKey.from_public_bytes(raw[:32])
     key = HKDF(hashes.SHA256(), 32, None, b'lclab-telegram-relay-v1').derive(priv.exchange(eph))

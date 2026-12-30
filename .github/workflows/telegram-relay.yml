@@ -58,6 +58,10 @@ jobs:
           age=$(( $(date +%s) - ts ))
           echo "ts=$ts" >> "$GITHUB_OUTPUT"
           if [ "$ts" -gt 0 ] && [ "$age" -lt 14400 ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; else echo "fresh=false" >> "$GITHUB_OUTPUT"; echo "沒有 4 小時內的新數據"; fi
+          # 第二次檢查（台北 8 點、20 點那輪）還沒有新數據，就提醒一次
+          h=$(TZ=Asia/Taipei date +%H); slot="$(TZ=Asia/Taipei date +%Y%m%d)-$([ "$h" -lt 12 ] && echo am || echo pm)"
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          if [ "$age" -ge 14400 ] && { [ "$h" = "08" ] || [ "$h" = "20" ]; }; then echo "miss=true" >> "$GITHUB_OUTPUT"; else echo "miss=false" >> "$GITHUB_OUTPUT"; fi
       - name: 這份送過了嗎
         if: steps.ts.outputs.fresh == 'true'
         id: sent
@@ -87,3 +91,31 @@ jobs:
         with:
           path: .tg-sent
           key: tg-sent-${{ steps.ts.outputs.ts }}
+      - name: 提醒過了嗎
+        if: steps.ts.outputs.miss == 'true'
+        id: missed
+        uses: actions/cache/restore@v4
+        with:
+          path: .tg-miss
+          key: tg-miss-${{ steps.ts.outputs.slot }}
+      - uses: actions/checkout@v4
+        if: steps.ts.outputs.miss == 'true' && steps.missed.outputs.cache-hit != 'true'
+        with:
+          sparse-checkout: .github/scripts
+      - name: 提醒早晚報沒產生
+        if: steps.ts.outputs.miss == 'true' && steps.missed.outputs.cache-hit != 'true'
+        env:
+          T: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          C: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PLAIN_FILE: ${{ runner.temp }}/miss.txt
+        run: |
+          pip install -q cryptography
+          printf '%s\n' "⚠️ 這次的 App 早晚報沒有產生（數據排程可能失敗）。" "可到 qimen-compass 的 Actions 看 Play stats 最近一次執行。" > "$PLAIN_FILE"
+          python3 .github/scripts/telegram_relay.py
+          mkdir -p .tg-miss && echo 1 > .tg-miss/x
+      - name: 記下已提醒
+        if: steps.ts.outputs.miss == 'true' && steps.missed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .tg-miss
+          key: tg-miss-${{ steps.ts.outputs.slot }}

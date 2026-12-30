@@ -41,7 +41,10 @@ for p in parts:
         out.append(p[:4000]); p = p[4000:]
     out.append(p)
 for p in out:
-    data = urllib.parse.urlencode({'chat_id': c, 'text': p, 'disable_web_page_preview': 'true'}).encode()
+    q = {'chat_id': c, 'text': p, 'disable_web_page_preview': 'true'}
+    if os.environ.get('SILENT'):
+        q['disable_notification'] = 'true'
+    data = urllib.parse.urlencode(q).encode()
     try:
         with urllib.request.urlopen('https://api.telegram.org/bot' + t + '/sendMessage', data, timeout=30) as r:
             ok = json.load(r).get('ok')

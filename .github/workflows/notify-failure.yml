@@ -9,7 +9,11 @@ on:
                 telegram-relay, usd-rate]
 jobs:
   tg:
-    if: github.event.workflow_run.conclusion == 'failure'
+    # 匯率通知、App 早晚報轉送：只有正式排程失敗才通知（手動測試不通知）
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      (github.event.workflow_run.event == 'schedule' ||
+       !contains(fromJSON('["usd-rate","telegram-relay"]'), github.event.workflow_run.name))
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -20,6 +24,11 @@ jobs:
           URL: ${{ github.event.workflow_run.html_url }}
         run: |
           [ -n "$T" ] || exit 0
+          case "$NAME" in
+            usd-rate) LABEL="匯率通知（台銀美金）";;
+            telegram-relay) LABEL="App 早晚報轉送 Telegram";;
+            *) LABEL="台股追蹤：$NAME";;
+          esac
           curl -s -X POST "https://api.telegram.org/bot$T/sendMessage" --data-urlencode "chat_id=$C" \
-            --data-urlencode "text=❌ 排程失敗：$NAME（$BR）
+            --data-urlencode "text=❌ 排程失敗：$LABEL（$BR）
           $URL" > /dev/null

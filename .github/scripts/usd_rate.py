@@ -31,8 +31,11 @@ def save(s):
 def fetch():
     req = urllib.request.Request(URL, headers={'User-Agent': 'usd-rate-check (GitHub Actions)'})
     with urllib.request.urlopen(req, timeout=30) as r:
-        body = r.read().decode('utf-8-sig')
+        body = r.read().decode('utf-8-sig', errors='replace')
         disp = r.headers.get('Content-Disposition', '')
+        if MODE == 'test':  # 只印公開牌告的格式，方便排查
+            print('HTTP', r.status, r.headers.get('Content-Type', ''), '| disposition:', disp[:80])
+            print('開頭：', body[:160].replace('\n', ' / '))
     m = re.search(r'@(\d{12})', disp)
     board = dt.datetime.strptime(m.group(1), '%Y%m%d%H%M').replace(tzinfo=TZ) if m else None
     for row in csv.reader(io.StringIO(body)):
